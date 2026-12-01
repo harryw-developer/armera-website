@@ -332,7 +332,7 @@
     }
     paint();
 
-    fetch(cfg.dataUrl + '/rest/v1/site_content?key=in.(instruction_links,gallery)&select=key,data', {
+    fetch(cfg.dataUrl + '/rest/v1/site_content?key=in.(instruction_links,gallery,videos)&select=key,data', {
       headers: {}
     }).then(function (r) { return r.json(); }).then(function (rows) {
       rows = rows || [];
@@ -348,6 +348,13 @@
         var label = sheets.length > 1 ? 'Instructions ' + (i + 1) : 'Instructions';
         docs.push(docRow(cfg.instructionsUrl + '/' + encodeURIComponent(f), label, 'PDF'));
       });
+      // How-to videos ticked for this product in the admin
+      var vids = (rows.filter(function (r) { return r.key === 'videos'; })[0] || {}).data || [];
+      (Array.isArray(vids) ? vids : []).forEach(function (v) {
+        if (!v || (v.products || []).indexOf(key) === -1) return;
+        if (!/^https?:\/\//i.test(String(v.url || ''))) return;
+        docs.push(docRow(v.url, v.title || 'Video', 'Video'));
+      });
       paint();
 
       // Photo-gallery shots tagged with this product join the image strip
@@ -355,10 +362,12 @@
         return g && g.file && (g.products || []).indexOf(key) !== -1;
       });
       if (shots.length) addGalleryStrip(p, shots);
+      addStageArrows();
     }).catch(function () {});
 
     // Hand-picked pairings chosen in the admin
     if (p.goesWith && p.goesWith.length) renderPairs(cats, p);
+    addStageArrows();
   }
 
   // Room photographs tagged with this product join a strip under the photo.
@@ -399,6 +408,32 @@
                            function () { return path; }, true, g.caption || 'In a bathroom'));
     });
     stage.appendChild(strip);
+  }
+
+  // Arrows either side of the photo, to step through its pictures without
+  // aiming at the small thumbnails. Only shown when there is more than one.
+  function addStageArrows() {
+    var inner = root.querySelector('.pdp .stage .inner');
+    if (!inner || inner.querySelector('.stage-arrow')) return;
+    var buttons = function () {
+      return [].slice.call(root.querySelectorAll('.pdp .gallery-strip button, .pdp .thumbs button'));
+    };
+    if (buttons().length < 2) return;
+    var step = function (by) {
+      var list = buttons(), at = 0;
+      list.forEach(function (b, i) { if (b.classList.contains('on')) at = i; });
+      // two rows of thumbnails can each have one lit; start from the last one lit
+      list[(at + by + list.length) % list.length].click();
+    };
+    [['prev', -1, 'Previous picture', 'M15 5l-7 7 7 7'], ['next', 1, 'Next picture', 'M9 5l7 7-7 7']].forEach(function (a) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'stage-arrow stage-arrow--' + a[0];
+      b.setAttribute('aria-label', a[2]);
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + a[3] + '"/></svg>';
+      b.addEventListener('click', function () { step(a[1]); });
+      inner.appendChild(b);
+    });
   }
 
   // Put a picture on the product photo frame, with its own crop for that frame.

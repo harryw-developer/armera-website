@@ -42,9 +42,9 @@
   var wanted = '';
   try { wanted = new URLSearchParams(location.search).get('range') || ''; } catch (e) {}
 
-  // Colours are grouped under each range. A colour offered in several ranges
-  // (Potter's clay is in four) is the same sample, so it shows the same
-  // picture everywhere, and ticking it in one range ticks it in the others.
+  // Colours are grouped under each range, each with that range's own picture
+  // (Palladium's are fluted, like its doors). A colour offered in several
+  // ranges is the same sample, so ticking it in one range ticks it in the others.
   function collect(rows) {
     var pic = {}, ranges = [];
     var keyOf = function (s) { return (s.code ? String(s.code) : '') + '|' + String(s.name).toLowerCase(); };
@@ -55,14 +55,14 @@
           (rg.swatches || []).forEach(function (s) {
             if (!s || !s.name) return;
             var k = keyOf(s);
-            if (!pic[k] && s.img) pic[k] = s.img;     // the first picture of a colour is used everywhere
-            list.push({ key: k, code: s.code || '', name: s.name });
+            if (!pic[k] && s.img) pic[k] = s.img;     // borrowed only where a range has no picture of its own
+            list.push({ key: k, code: s.code || '', name: s.name, own: s.img || null });
           });
           if (list.length) ranges.push({ slug: rg.slug, name: rg.name, colours: list });
         });
       });
     ranges.forEach(function (rg) {
-      rg.colours = rg.colours.filter(function (c) { c.img = pic[c.key]; return c.img; });
+      rg.colours = rg.colours.filter(function (c) { c.img = c.own || pic[c.key]; return c.img; });
     });
     return ranges.filter(function (rg) { return rg.colours.length; });
   }

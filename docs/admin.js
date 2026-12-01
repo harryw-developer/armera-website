@@ -985,6 +985,15 @@
         saveRow(state.catKey, panel).then(function () { renderShell(); });
       }
     }));
+    var moveRange = function (by) {
+      var from = state.rangeIdx, to = from + by;
+      if (to < 0 || to >= cat.ranges.length) return;
+      cat.ranges.splice(to, 0, cat.ranges.splice(from, 1)[0]);
+      state.rangeIdx = to; state.editing = null;
+      saveRow(state.catKey, panel).then(function () { renderShell(); });
+    };
+    row.appendChild(el('button', { class: 'abtn abtn--ghost abtn--sm', text: '↑ Range', title: 'Move this range earlier in the category', onclick: function () { moveRange(-1); } }));
+    row.appendChild(el('button', { class: 'abtn abtn--ghost abtn--sm', text: '↓ Range', title: 'Move this range later in the category', onclick: function () { moveRange(1); } }));
     row.appendChild(el('button', {
       class: 'abtn abtn--danger abtn--sm', title: 'Permanently remove this range and every product in it. This cannot be undone.', text: 'Delete range',
       onclick: function () {
@@ -996,6 +1005,36 @@
       }
     }));
     panel.appendChild(row);
+
+    /* category details */
+    var cd = el('details', {});
+    cd.appendChild(el('summary', { text: 'Category details (the ' + cat.name + ' picture and caption)' }));
+    cd.appendChild(lbl('Category picture', 'The photograph on this category’s tile on the Products page and the homepage. Current file: ' + ((cat.hero && cat.hero.img) || 'none') + '. Choosing a file replaces it.'));
+    if (cat.hero && cat.hero.img) {
+      var catPrev = el('div', { class: 'adm-row', style: 'margin:8px 0 2px;align-items:center' });
+      catPrev.appendChild(el('img', { alt: '', style: 'width:120px;height:94px;object-fit:cover;border:1px solid var(--line)',
+        src: cfg.assets + '/lifestyle/' + encodeURIComponent(String(cat.hero.img).replace(/\.png$/i, '.jpg')) }));
+      catPrev.appendChild(cropButton(cat.hero.img, 'lifestyle', function () { renderShell(); }));
+      cd.appendChild(catPrev);
+    }
+    var catFile = el('input', { type: 'file', accept: 'image/*' });
+    cd.appendChild(catFile);
+    var catCap = el('textarea', { text: (cat.hero && cat.hero.caption) || '' });
+    catCap.style.minHeight = '60px';
+    cd.appendChild(lbl('Caption')); cd.appendChild(catCap);
+    cd.appendChild(el('button', {
+      class: 'abtn', type: 'button', text: 'Save category details', style: 'margin-top:20px;display:block',
+      onclick: function () {
+        cat.hero = cat.hero || {};
+        cat.hero.caption = catCap.value.trim();
+        var done = function () { saveRow(state.catKey, cd).then(function (ok) { if (ok && catFile.files[0]) renderShell(); }); };
+        if (catFile.files[0]) {
+          uploadTo('lifestyle', catFile.files[0]).then(function (fname) { cat.hero.img = fname; done(); })
+            .catch(function (e) { msg(cd, 'Upload failed: ' + e.message, 'err'); });
+        } else done();
+      }
+    }));
+    panel.appendChild(cd);
 
     var range = cat.ranges[state.rangeIdx];
     if (!range) { panel.appendChild(el('p', { class: 'small', style: 'margin-top:20px', text: 'This category has no ranges yet — add one above.' })); return; }
@@ -1092,6 +1131,14 @@
       var nm = el('span', { class: 'nm', text: p.name });
       if (p.dims) { nm.appendChild(document.createTextNode(' ')); nm.appendChild(el('span', { class: 'dim', text: p.dims })); }
       item.appendChild(nm);
+      var moveProduct = function (to) {
+        if (to < 0 || to >= range.products.length) return;
+        range.products.splice(to, 0, range.products.splice(i, 1)[0]);
+        state.editing = null;
+        saveRow(state.catKey, panel, 'Order saved — the range page now lists them this way.').then(function () { renderShell(); });
+      };
+      item.appendChild(el('button', { class: 'abtn abtn--ghost abtn--sm', text: '↑', title: 'Move up the list', onclick: function () { moveProduct(i - 1); } }));
+      item.appendChild(el('button', { class: 'abtn abtn--ghost abtn--sm', text: '↓', title: 'Move down the list', onclick: function () { moveProduct(i + 1); } }));
       item.appendChild(el('button', { class: 'abtn abtn--ghost abtn--sm', text: 'Edit', onclick: function () { state.editing = i; renderShell(); } }));
       item.appendChild(el('button', {
         class: 'abtn abtn--danger abtn--sm', text: 'Remove',
@@ -1149,6 +1196,8 @@
     var imgWrap = el('div', {});
     var variants = p.variants.map(function (v) { return Object.assign({}, v); });
     var singleImage = p.image || null;
+    var tileAtOpen = p.image || null;
+    var firstAtOpen = (p.variants[0] && p.variants[0].image) || null;
 
     var drawImages = function () {}; // redefined below; re-run when the option rows change
     var swatchFor = function (c) {
@@ -1475,7 +1524,12 @@
         p.variants.forEach(function (nv, i) {
           if (variants[i] && variants[i].image) nv.image = variants[i].image;
         });
-        if (singleImage) p.image = singleImage;
+        // The tile photo is whatever was chosen in the Tile photo box. If it
+        // was simply the first option's photo and that photo has just been
+        // replaced, the tile follows it, so a new photo shows everywhere.
+        var newFirst = p.variants[0] && p.variants[0].image;
+        if (p.image && p.image === tileAtOpen && tileAtOpen === firstAtOpen && newFirst && newFirst !== firstAtOpen) p.image = newFirst;
+        if (goesWith.length) p.goesWith = goesWith.slice(); else delete p.goesWith;
         var missing = p.variants.filter(function (v) { return !v.image; });
         if (missing.length && !p.image) {
           okText = 'Saved. Note: ' + missing.length + ' option(s) still need a photo.';
@@ -2144,6 +2198,19 @@
         item.appendChild(el('span', { class: 'nm', html: '' }));
         item.querySelector('.nm').appendChild(el('span', { text: v.title }));
         item.querySelector('.nm').appendChild(el('span', { class: 'dim', style: 'display:block;font-size:11.5px', text: v.url }));
+        var vidSlot = el('div', { style: 'flex-basis:100%' });
+        item.style.flexWrap = 'wrap';
+        item.appendChild(el('button', {
+          class: 'abtn abtn--ghost abtn--sm', type: 'button',
+          text: (v.products || []).length ? 'On ' + v.products.length + ' product page' + (v.products.length === 1 ? '' : 's') : 'Show on products…',
+          title: 'Tick the product pages this video should also appear on',
+          onclick: function () {
+            if (vidSlot.firstChild) { vidSlot.innerHTML = ''; return; }
+            vidSlot.appendChild(productChecklist(v.products || [], null, function (list) { v.products = list; }));
+            vidSlot.appendChild(el('button', { class: 'abtn abtn--sm', type: 'button', text: 'Save', style: 'margin:10px 0',
+              onclick: function () { if (!(v.products || []).length) delete v.products; persist().then(draw); } }));
+          }
+        }));
         item.appendChild(el('button', { class: 'abtn abtn--ghost abtn--sm', text: '↑', onclick: function () { if (i > 0) { videos.splice(i - 1, 0, videos.splice(i, 1)[0]); draw(); persist(); } } }));
         item.appendChild(el('button', { class: 'abtn abtn--ghost abtn--sm', text: '↓', onclick: function () { if (i < videos.length - 1) { videos.splice(i + 1, 0, videos.splice(i, 1)[0]); draw(); persist(); } } }));
         item.appendChild(el('button', {
@@ -2155,6 +2222,7 @@
             persist();
           }
         }));
+        item.appendChild(vidSlot);
         list.appendChild(item);
       });
       if (!videos.length) list.appendChild(el('div', { class: 'item', html: '<span class="dim">No videos yet — add the first one below.</span>' }));
@@ -2965,7 +3033,7 @@
     ['stage', 'Product page photo', 1.5, 'contain', true],
     ['card', 'Product tiles and “Complete the look”', 1.28, 'contain', true],
     ['tile', 'Category and range tiles', 1.28, 'cover', true],
-    ['banner', 'Banner across a range page', 1.38, 'cover', false],
+    ['banner', 'Banner across a range page', 1.38, 'cover', true],
     ['hero', 'Top of the homepage', 1.9, 'cover', false]
   ];
   var frameInfo = function (k) { return FRAMES.filter(function (f) { return f[0] === k; })[0]; };
