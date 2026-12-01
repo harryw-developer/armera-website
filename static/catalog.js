@@ -535,11 +535,41 @@
     });
   }
 
+  // One malformed record must never take every product page down with it.
+  // Anything the pages rely on is given a safe shape here, and a product with
+  // no priced option — which cannot be shown sensibly — is left out.
+  function tidy(cats) {
+    return (Array.isArray(cats) ? cats : []).filter(function (c) { return c && typeof c === 'object' && c.slug; }).map(function (c) {
+      c.name = String(c.name || '');
+      c.hero = (c.hero && typeof c.hero === 'object') ? c.hero : {};
+      c.ranges = (Array.isArray(c.ranges) ? c.ranges : []).filter(function (r) { return r && typeof r === 'object' && r.slug; }).map(function (r) {
+        r.name = String(r.name || '');
+        r.title = String(r.title || r.name);
+        r.tagline = r.tagline == null ? '' : String(r.tagline);
+        r.hero = (r.hero && typeof r.hero === 'object') ? r.hero : {};
+        r.swatches = Array.isArray(r.swatches) ? r.swatches.filter(function (s) { return s && typeof s === 'object'; }) : null;
+        r.products = (Array.isArray(r.products) ? r.products : []).filter(function (p) {
+          if (!p || typeof p !== 'object' || !p.slug) return false;
+          p.name = String(p.name || '');
+          p.variants = (Array.isArray(p.variants) ? p.variants : []).filter(function (v) {
+            return v && typeof v === 'object' && isFinite(Number(v.price)) && v.price !== null && v.price !== '';
+          });
+          p.variants.forEach(function (v) { v.price = Number(v.price); v.sku = String(v.sku || ''); v.finish = v.finish == null ? '' : String(v.finish); });
+          if (p.goesWith && !Array.isArray(p.goesWith)) p.goesWith = [];
+          if (p.gallery && !Array.isArray(p.gallery)) p.gallery = [];
+          return p.variants.length > 0;
+        });
+        return r;
+      });
+      return c;
+    });
+  }
+
   /* ---------- route + render ---------- */
   fetch(cfg.dataUrl + '/rest/v1/site_content?select=key,data&order=key', {
     headers: {}
   }).then(function (r) { return r.json(); }).then(function (rows) {
-    var cats = rows.filter(function (r) { return /^\d\d-/.test(r.key); }).map(function (r) { return r.data; });
+    var cats = tidy(rows.filter(function (r) { return /^\d\d-/.test(r.key); }).map(function (r) { return r.data; }));
     if (!cats.length) { root.innerHTML = notFound(); return; }
 
     var path = location.pathname;

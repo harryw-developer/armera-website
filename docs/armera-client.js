@@ -13,8 +13,23 @@
     var session = null;
     try { session = localStorage.getItem('armera_session') || null; } catch (e) {}
 
+    // When each stored document was last saved, as of when this page read it.
+    // Sent back with a save so the server can refuse to overwrite a newer
+    // version someone else has saved in the meantime.
+    var stamps = {};
+    function saveContent(key, data) {
+      var path = '/admin/content/' + encodeURIComponent(key) + (stamps[key] ? '?base=' + encodeURIComponent(stamps[key]) : '');
+      return call(path, { method: 'POST', body: JSON.stringify(data) }).then(function (res) {
+        if (!res.error && res.data && res.data.updated_at) stamps[key] = res.data.updated_at;
+        return res;
+      });
+    }
+
     function headers(extra) {
       var h = Object.assign({ 'Content-Type': 'application/json' }, extra || {});
+      // Signing in again in another tab should rescue this one, so the latest
+      // token is read each time rather than only when the page loaded.
+      try { session = localStorage.getItem('armera_session') || session; } catch (e) {}
       if (session) h['Authorization'] = 'Bearer ' + session;
       return h;
     }
@@ -49,12 +64,15 @@
 
       q._run = function () {
         if (name === 'site_content') {
-          var path = '/rest/v1/site_content?select=' + encodeURIComponent(q._cols === '*' ? 'key,data' : q._cols);
+          var cols = q._cols === '*' ? 'key,data' : q._cols;
+          if (/\bdata\b/.test(cols) && !/updated_at/.test(cols)) cols += ',updated_at';
+          var path = '/rest/v1/site_content?select=' + encodeURIComponent(cols);
           if (q._filters.key) path += '&key=eq.' + encodeURIComponent(q._filters.key);
           if (q._order) path += '&order=' + q._order.col;
           return call(path).then(function (res) {
             if (res.error) return res;
             var rows = res.data || [];
+            rows.forEach(function (r) { if (r && r.key && 'updated_at' in r) stamps[r.key] = r.updated_at; });
             if (q._single) return { data: rows[0] || null, error: null };
             return { data: rows, error: null };
           });
@@ -79,8 +97,7 @@
         var u = {
           eq: function (col, val) {
             if (name === 'site_content') {
-              return call('/admin/content/' + encodeURIComponent(val),
-                          { method: 'POST', body: JSON.stringify(patch.data) });
+              return saveContent(val, patch.data);
             }
             if (name === 'guarantee_registrations') {
               return call('/admin/guarantees/' + val, { method: 'POST', body: JSON.stringify(patch) });
@@ -95,8 +112,7 @@
         return u;
       };
       q.upsert = function (row) {
-        return call('/admin/content/' + encodeURIComponent(row.key),
-                    { method: 'POST', body: JSON.stringify(row.data) });
+        return saveContent(row.key, row.data);
       };
       return q;
     }

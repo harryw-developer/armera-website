@@ -58,12 +58,34 @@
       if (!state.catKey) state.catKey = state.keys[0];
     });
   }
+  // A save that did not happen must be impossible to miss: several screens
+  // redraw themselves straight after saving, which would wipe a message shown
+  // in the page, so the reason is also put up as a notice that stays.
+  function saveFailed(target, error) {
+    var why = error.status === 401
+      ? 'You have been signed out, so this was not saved. Sign in again in another tab, then come back here and press save again — your changes are still on this screen.'
+      : error.status === 409 ? error.message
+      : error.status === 403 ? 'Your account is not allowed to change this, so it was not saved.'
+      : 'Could not save: ' + (error.message || 'the server did not answer') + '. Nothing was changed on the site.';
+    try {
+      var was = target.querySelector('.adm-msg');
+      if (was) was.remove();
+      target.appendChild(el('p', { class: 'adm-msg err', text: why }));
+    } catch (e) {}
+    toast(why, 'err', { sticky: true });
+    return false;
+  }
+  function uniqueSlug(wanted, taken) {
+    var base = wanted || 'item', out = base, n = 2;
+    while (taken.indexOf(out) !== -1) out = base + '-' + (n++);
+    return out;
+  }
   function saveRow(key, target, okText) {
     return sb.from('site_content')
       .update({ data: state.rows[key], updated_at: new Date().toISOString() })
       .eq('key', key)
       .then(function (res) {
-        if (res.error) { msg(target, 'Could not save: ' + res.error.message, 'err'); return false; }
+        if (res.error) return saveFailed(target, res.error);
         msg(target, okText || 'Saved. Changes are live on the site.', 'ok');
         return true;
       });
@@ -72,7 +94,7 @@
     return sb.from('site_content')
       .upsert({ key: key, data: state.rows[key], updated_at: new Date().toISOString() })
       .then(function (res) {
-        if (res.error) { msg(target, 'Could not save: ' + res.error.message, 'err'); return false; }
+        if (res.error) return saveFailed(target, res.error);
         msg(target, okText || 'Saved. Changes are live on the site.', 'ok');
         return true;
       });
@@ -267,7 +289,9 @@
       setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 420);
     };
     if (kind !== 'work') {
-      timer = setTimeout(close, kind === 'err' ? 6000 : 3000);
+      // a sticky notice stays until it is clicked away
+      if (opts.sticky) { body.appendChild(el('p', { class: 'toast-text', style: 'opacity:.7;font-size:12px;margin-top:6px', text: 'Click to dismiss' })); t.style.cursor = 'pointer'; }
+      else timer = setTimeout(close, kind === 'err' ? 6000 : 3000);
       t.addEventListener('click', function () { clearTimeout(timer); close(); });
     }
 
@@ -322,8 +346,17 @@
           if (e.lengthComputable) t.progress(e.loaded / e.total * 100);
         };
         xhr.onload = function () {
-          if (xhr.status >= 200 && xhr.status < 300) { t.progress(100); resolve(t); }
-          else { t.finish('Upload failed (' + xhr.status + ')', false); reject(new Error('Upload failed: ' + xhr.status)); }
+          if (xhr.status >= 200 && xhr.status < 300) {
+            // the server adds a number to a name already in use, and says which name it used
+            try { t.savedKey = JSON.parse(xhr.responseText).key || path; } catch (e) { t.savedKey = path; }
+            t.progress(100); resolve(t);
+          }
+          else {
+            var why = '';
+            try { why = JSON.parse(xhr.responseText).error || ''; } catch (e) {}
+            t.finish(why || 'Upload failed (' + xhr.status + ')', false);
+            reject(new Error(why || 'the server refused it (' + xhr.status + ')'));
+          }
         };
         xhr.onerror = function () { t.finish('Upload failed — the file did not reach the server. Check your connection and try again.', false); reject(new Error('the file did not reach the server')); };
         xhr.send(file);
@@ -370,11 +403,16 @@
 
   function uploadTo(folder, file, label) {
     return webReady(file).then(function (ready) {
-      var name = slugify(ready.name.replace(/\.[^.]+$/, '')) + ready.name.match(/\.[^.]+$/)[0].toLowerCase();
+      // A file with no extension, or a name with no letters or digits in it,
+      // still needs a usable name.
+      var extMatch = ready.name.match(/\.[A-Za-z0-9]{1,8}$/);
+      var ext = extMatch ? extMatch[0].toLowerCase()
+        : ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'application/pdf': '.pdf', 'video/mp4': '.mp4', 'video/webm': '.webm' })[ready.type] || '';
+      var name = (slugify(extMatch ? ready.name.slice(0, -extMatch[0].length) : ready.name) || 'file') + ext;
       return uploadWithProgress('site-assets', folder + '/' + name, ready, label || ('Uploading ' + file.name))
         .then(function (t) {
           t.finish('Uploaded ' + ready.name, true);
-          return name;
+          return (t.savedKey || (folder + '/' + name)).slice(folder.length + 1);
         });
     });
   }
@@ -978,7 +1016,7 @@
         var name = prompt('Name of the new range (e.g. "Marlow")');
         if (!name) return;
         cat.ranges.push({
-          slug: slugify(name), name: name, title: name, tagline: '',
+          slug: uniqueSlug(slugify(name), cat.ranges.map(function (x) { return x.slug; })), name: name, title: name, tagline: '',
           hero: { img: 'p016_01.png', caption: '' }, products: []
         });
         state.rangeIdx = cat.ranges.length - 1;
@@ -1158,7 +1196,9 @@
       onclick: function () {
         var nm = prompt('Product name (e.g. "700mm 2 drawer wall hung unit")');
         if (!nm) return;
-        range.products.push({ slug: slugify(nm), name: nm, variants: [{ sku: '', finish: '', price: 0 }] });
+        // two products in a range cannot share an address, so a repeat name gets a number
+        var slug = uniqueSlug(slugify(nm), range.products.map(function (x) { return x.slug; }));
+        range.products.push({ slug: slug, name: nm, variants: [{ sku: '', finish: '', price: 0 }] });
         state.editing = range.products.length - 1;
         renderShell();
       }
@@ -2852,6 +2892,7 @@
         msg(panel, '');
         uploadWithProgress('site-assets', 'documents/' + pdfName, f, 'Uploading the catalogue', 'application/pdf')
           .then(function (t) {
+            if (t.savedKey) pdfName = t.savedKey.replace(/^documents\//, '');
             t.finish('Catalogue uploaded', true);
             status.textContent = 'Making the cover image…';
             return makeCover(f).catch(function () { return null; });
@@ -2859,7 +2900,7 @@
           .then(function (blob) {
             if (!blob) return null;
             return uploadWithProgress('site-assets', 'documents/' + coverName, blob, 'Saving the cover image', 'image/jpeg')
-              .then(function (t2) { t2.finish('Cover image saved', true); return coverName; })
+              .then(function (t2) { t2.finish('Cover image saved', true); return (t2.savedKey || ('documents/' + coverName)).replace(/^documents\//, ''); })
               .catch(function () { return null; });
           })
           .then(function (savedCover) {

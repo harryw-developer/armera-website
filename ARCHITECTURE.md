@@ -132,6 +132,42 @@ the 24 that had wide empty margins; the rest already fill their frame.
   products in their own right and appear in these lists; their original data
   is still kept on each range (`addons`) but is no longer shown.
 
+## Safety nets for editing
+
+- **Two people editing at once.** The admin tells the API which saved version
+  it was working from. If someone else has saved since, the save is refused
+  with a message to refresh — rather than silently undoing their work.
+- **Every replaced version is kept.** Each save of a stored document copies
+  the version it replaces into `site_content_history` (last 25 of each, with
+  who replaced it). To put one back:
+  `npx wrangler d1 execute armera --remote --command "select id, key, replaced_at, replaced_by, length(data) from site_content_history where key = '04-taps' order by id desc"`
+  then save that row's `data` back through the admin API (ask Claude to do it —
+  categories must go through the API so their tables are rebuilt).
+- **Who did what.** `admin_log` records saves, uploads, deletions, team
+  changes and guarantee status changes, with the person and the time, for
+  about 400 days.
+- **Uploads never overwrite.** A file uploaded under a name already in use is
+  saved with a number added (`photo-2.jpg`) and the admin uses that name.
+  Instruction PDFs are the exception: they are linked to products by name, so
+  uploading one again replaces it, and browsers re-check them every 5 minutes.
+- **Bad data cannot be saved, and cannot break pages.** The API refuses a
+  category containing a product with no priced option, a price that is not a
+  sensible number, or duplicate addresses; and the public pages tidy whatever
+  they are given, so one malformed record cannot blank the catalogue.
+- **Retailers' email addresses** are only sent to signed-in staff. The public
+  feed the map reads does not contain them. (So never rebuild the retailer
+  list from the public feed — it would lose the emails.)
+
+### Things to do at launch that code cannot do
+
+- **Give the API its own address** (`api.armera.co.uk`) and build with
+  `API=https://api.armera.co.uk`. Some company networks and security products
+  block `*.workers.dev`, and for those visitors the catalogue and every image
+  would fail to load.
+- **Re-run `./deploy.sh` after adding or renaming products.** A new product
+  works at once for visitors, but until the next deploy its address answers
+  "not found" to search engines and it is missing from the sitemap.
+
 ## Signing in
 
 - Passwords are never stored. A one-way scramble of each is (PBKDF2-SHA256,

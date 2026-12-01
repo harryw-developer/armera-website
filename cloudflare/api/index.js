@@ -195,6 +195,8 @@ function categoryProblem(doc) {
   if (!SLUG.test(doc.slug || '')) return 'The category has no valid address (slug).';
   if (typeof doc.name !== 'string' || !doc.name.trim()) return 'The category has no name.';
   if (!Array.isArray(doc.ranges)) return 'The category has no list of ranges.';
+  if (doc.ranges.length > 100) return 'The category has too many ranges.';
+  if (doc.hero !== undefined && doc.hero !== null && (typeof doc.hero !== 'object' || Array.isArray(doc.hero))) return 'The category picture details could not be read.';
   const rangeSlugs = new Set();
   for (const r of doc.ranges) {
     if (!r || typeof r !== 'object') return 'A range is not an object.';
@@ -203,6 +205,10 @@ function categoryProblem(doc) {
     rangeSlugs.add(r.slug);
     if (typeof r.name !== 'string' || !r.name.trim()) return `The range “${r.slug}” has no name.`;
     if (!Array.isArray(r.products)) return `The range “${r.name}” has no list of products.`;
+    if (r.products.length > 300) return `The range “${r.name}” has too many products.`;
+    if (r.swatches !== undefined && r.swatches !== null && (!Array.isArray(r.swatches) || r.swatches.length > 40 ||
+        r.swatches.some(sw => !sw || typeof sw !== 'object' || typeof sw.name !== 'string'))) return `The colours of “${r.name}” could not be read.`;
+    if (r.hero !== undefined && r.hero !== null && (typeof r.hero !== 'object' || Array.isArray(r.hero))) return `The picture details of “${r.name}” could not be read.`;
     const productSlugs = new Set();
     for (const p of r.products) {
       if (!p || typeof p !== 'object') return `A product in “${r.name}” is not an object.`;
@@ -210,13 +216,23 @@ function categoryProblem(doc) {
       if (productSlugs.has(p.slug)) return `Two products in “${r.name}” share the address “${p.slug}”.`;
       productSlugs.add(p.slug);
       if (typeof p.name !== 'string' || !p.name.trim()) return `A product in “${r.name}” has no name.`;
-      if (p.variants !== undefined && !Array.isArray(p.variants)) return `The options for “${p.name}” are not a list.`;
+      if (!Array.isArray(p.variants) || !p.variants.length) return `“${p.name}” needs at least one option with a code and a price.`;
+      if (p.variants.length > 60) return `“${p.name}” has too many options.`;
+      if (p.name.length > 300) return `The name “${p.name.slice(0, 40)}…” is too long.`;
+      if (p.goesWith !== undefined && (!Array.isArray(p.goesWith) || p.goesWith.length > 24 ||
+          p.goesWith.some(g => typeof g !== 'string' || g.length > 400))) return `The “Complete the look” list for “${p.name}” could not be read.`;
+      for (const f of ['image', 'drawing', 'dims', 'note', 'footnote']) {
+        if (p[f] !== undefined && p[f] !== null && (typeof p[f] !== 'string' || p[f].length > 2000)) return `The ${f} of “${p.name}” is not text, or is too long.`;
+      }
       const flowFault = flowProblem(p.flow);
       if (flowFault) return `The flow rates for “${p.name}”: ${flowFault}`;
       for (const v of (p.variants || [])) {
         if (!v || typeof v !== 'object') return `An option of “${p.name}” is not an object.`;
         if (typeof v.sku !== 'string' || !v.sku.trim()) return `An option of “${p.name}” has no code.`;
-        if (v.price !== undefined && v.price !== null && typeof v.price !== 'number') return `The price of ${v.sku} is not a number.`;
+        if (typeof v.price !== 'number' || !Number.isFinite(v.price) || v.price < 0 || v.price > 1000000) return `The price of ${v.sku} is not a sensible number.`;
+        for (const f of ['finish', 'code', 'image']) {
+          if (v[f] !== undefined && v[f] !== null && (typeof v[f] !== 'string' || v[f].length > 300)) return `The ${f} of ${v.sku} is not text, or is too long.`;
+        }
       }
     }
   }
@@ -301,7 +317,11 @@ async function siteContent(db, url) {
   let rows = [];
 
   const needCatalogue = !wanted || wanted.some(isCat);
-  if (needCatalogue) rows = rows.concat(await catalogueRows(db));
+  if (needCatalogue) {
+    const stamps = await db.prepare("select key, updated_at from site_content").all();
+    const when = new Map(stamps.results.map(r => [r.key, r.updated_at]));
+    rows = rows.concat((await catalogueRows(db)).map(r => ({ ...r, updated_at: when.get(r.key) || null })));
+  }
 
   const needDocs = !wanted || wanted.some(k => !isCat(k));
   if (needDocs) {
@@ -339,17 +359,36 @@ const RISKY_TYPE = /(javascript|ecmascript|html|xhtml|svg|xml|wasm|text\/css)/i;
 
 async function serveFile(bucket, key, request, opts = {}) {
   if (!key) return new Response('not found', { status: 404, headers: CORS });
-  const obj = await bucket.get(key);
+  // Safari will not play a video unless it can ask for it a piece at a time.
+  const wantsRange = request.headers.has('range');
+  let obj;
+  try { obj = await bucket.get(key, wantsRange ? { range: request.headers } : undefined); }
+  catch { obj = await bucket.get(key); }               // an unreadable Range header: send the whole file
   if (!obj) return new Response('not found', { status: 404, headers: CORS });
   const headers = new Headers(CORS);
   obj.writeHttpMetadata(headers);
   headers.set('etag', obj.httpEtag);
+  headers.set('accept-ranges', 'bytes');
   // A customer's proof of purchase is never to be kept by a browser or a cache.
-  headers.set('cache-control', opts.private ? 'private, no-store' : 'public, max-age=31536000, immutable');
+  // Files whose name is reused when replaced (instruction PDFs) are checked
+  // again after five minutes; everything else gets a new name when replaced,
+  // so it can be kept for a year.
+  headers.set('cache-control', opts.private ? 'private, no-store'
+    : opts.short ? 'public, max-age=300' : 'public, max-age=31536000, immutable');
   headers.set('x-content-type-options', 'nosniff');
   if (ACTIVE_TYPES.test(headers.get('content-type') || '')) {
     headers.set('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
     headers.set('content-disposition', 'attachment');
+  }
+  if (wantsRange && obj.range && obj.body) {
+    const offset = obj.range.offset ?? Math.max(0, obj.size - (obj.range.suffix || 0));
+    const length = obj.range.length ?? (obj.size - offset);
+    if (length < obj.size) {
+      headers.set('content-range', `bytes ${offset}-${offset + length - 1}/${obj.size}`);
+      headers.set('content-length', String(length));
+      headers.set('x-content-type-options', 'nosniff');
+      return new Response(obj.body, { status: 206, headers });
+    }
   }
   const inm = request.headers.get('if-none-match');
   if (inm && inm === obj.httpEtag) return new Response(null, { status: 304, headers });
@@ -368,7 +407,7 @@ async function rebuildCategory(env, key, doc, before = []) {
   const js = v => (v === undefined || v === null) ? null : JSON.stringify(v);
   const pick = (o, keys) => {
     const extra = {};
-    for (const k of Object.keys(o)) if (!keys.includes(k)) extra[k] = o[k];
+    for (const k of Object.keys(o)) if (!keys.includes(k) && k !== '__proto__' && k !== 'constructor' && k !== 'prototype') extra[k] = o[k];
     return Object.keys(extra).length ? JSON.stringify(extra) : null;
   };
   const base = await env.DB.prepare('select coalesce(max(id),0) as n from catalogue_ranges').first();
@@ -414,6 +453,30 @@ async function rebuildCategory(env, key, doc, before = []) {
   // one transaction: the content row and its tables change together or not at all
   await env.DB.batch([...before, ...stmts]);
 }
+// Two people saving different categories in the same instant could be handed
+// the same new row numbers; the second batch then fails cleanly and nothing is
+// written. Trying again picks fresh numbers.
+async function rebuildCategorySafely(env, key, doc, before) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await rebuildCategory(env, key, doc, before()); }
+    catch (e) {
+      if (attempt >= 2 || !/UNIQUE|constraint/i.test(String(e && e.message))) throw e;
+    }
+  }
+}
+
+// A line in the admin's record of who did what. Never allowed to break the
+// thing it is recording.
+async function logAction(env, who, action, detail) {
+  try {
+    const now = new Date();
+    await env.DB.batch([
+      env.DB.prepare('insert into admin_log (at, email, action, detail) values (?,?,?,?)')
+        .bind(now.toISOString(), who && who.email || null, action, detail ? String(detail).slice(0, 300) : null),
+      env.DB.prepare('delete from admin_log where at < ?').bind(new Date(now - 400 * 86400000).toISOString())
+    ]);
+  } catch (e) { console.error('admin_log', e); }
+}
 
 const handler = {
   async handle(request, env) {
@@ -434,7 +497,18 @@ const handler = {
 
     if (path === '/rest/v1/site_content') {
       try {
-        return json(await siteContent(env.DB, url));
+        const rows = await siteContent(env.DB, url);
+        // Retailers' email addresses are for staff. The public map never shows
+        // them, so they are only sent to someone signed in to the admin.
+        const hasEmails = rows.some(r => r.key === 'retailers' && Array.isArray(r.data));
+        if (hasEmails && !(request.headers.has('Authorization') && await requireAuth(request, env))) {
+          for (const r of rows) {
+            if (r.key === 'retailers' && Array.isArray(r.data)) {
+              r.data = r.data.map(x => { if (!x || typeof x !== 'object') return x; const { email, ...rest } = x; return rest; });
+            }
+          }
+        }
+        return json(rows);
       } catch (e) {
         console.error('site_content', e);
         return json({ error: 'The collection could not be read just now.' }, 500);
@@ -445,7 +519,7 @@ const handler = {
       return serveFile(env.ASSETS, decoded(path.slice('/assets/'.length)), request);
     }
     if (path.startsWith('/instructions/')) {
-      return serveFile(env.INSTRUCTIONS, decoded(path.slice('/instructions/'.length)), request);
+      return serveFile(env.INSTRUCTIONS, decoded(path.slice('/instructions/'.length)), request, { short: true });
     }
 
     // The instructions page needs the list of instruction PDFs. Nothing public
@@ -588,18 +662,36 @@ const handler = {
         if (!key || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(key)) return json({ error: 'That is not a valid content key.' }, 400, credCors);
         const need = contentPerms(key);
         if (need ? !can(who, ...need) : !isFull(who)) return noAccess(credCors);
-        const data = await readJson(request, 2 * 1024 * 1024);
+        // The database will not hold a single value over 2 MB.
+        const data = await readJson(request, 1800 * 1024);
         if (data === null || typeof data !== 'object') return json({ error: 'That could not be read, or is too large to save.' }, 400, credCors);
-        const now = new Date().toISOString();
-        const write = env.DB.prepare('insert or replace into site_content (key, data, updated_at) values (?,?,?)')
-          .bind(key, JSON.stringify(data), now);
         if (/^[0-9][0-9]-/.test(key)) {
           const problem = categoryProblem(data);
           if (problem) return json({ error: problem }, 400, credCors);
-          await rebuildCategory(env, key, data, [write]);
-        } else {
-          await write.run();
         }
+        // The admin says which version it was working from. If someone else
+        // has saved since, saving now would silently undo their work — so
+        // refuse, and let this person reload and redo their change instead.
+        const base = url.searchParams.get('base');
+        const current = await env.DB.prepare('select updated_at from site_content where key = ?').bind(key).first();
+        if (base && current && current.updated_at && current.updated_at !== base) {
+          return json({ error: 'Someone else has saved changes here since you opened this page. Refresh the page to see their version, then make your change again — nothing of theirs has been lost.',
+                        conflict: true, updated_at: current.updated_at }, 409, credCors);
+        }
+        let now = new Date().toISOString();
+        if (current && current.updated_at && now <= current.updated_at) now = new Date(Date.parse(current.updated_at) + 1).toISOString();
+        const body = JSON.stringify(data);
+        const writes = () => [
+          // what is about to be replaced is kept, so it can be put back
+          env.DB.prepare(`insert into site_content_history (key, data, updated_at, replaced_at, replaced_by)
+              select key, data, updated_at, ?, ? from site_content where key = ?`).bind(now, who.email, key),
+          env.DB.prepare(`delete from site_content_history where key = ? and id not in (
+              select id from site_content_history where key = ? order by id desc limit 25)`).bind(key, key),
+          env.DB.prepare('insert or replace into site_content (key, data, updated_at) values (?,?,?)').bind(key, body, now)
+        ];
+        if (/^[0-9][0-9]-/.test(key)) await rebuildCategorySafely(env, key, data, writes);
+        else await env.DB.batch(writes());
+        await logAction(env, who, 'saved ' + key, body.length + ' bytes');
         return json({ ok: true, key, updated_at: now }, 200, credCors);
       }
 
@@ -624,6 +716,7 @@ const handler = {
           return json({ error: 'That status is not one we use.' }, 400, credCors);
         }
         await env.DB.prepare('update guarantee_registrations set status = ? where id = ?').bind(status, id).run();
+        await logAction(env, who, 'guarantee ' + id + ' marked ' + status);
         return json({ ok: true }, 200, credCors);
       }
 
@@ -679,10 +772,26 @@ const handler = {
         if (PROTECTED_PREFIX.test(key) || RISKY_NAME.test(key) || RISKY_TYPE.test(sentType)) {
           return json({ error: 'That kind of file cannot be uploaded here.' }, 415, credCors);
         }
-        await pickBucket(which).put(key, request.body, {
+        if (Number(request.headers.get('content-length') || 0) > 250 * 1024 * 1024) {
+          return json({ error: 'That file is too large — the limit is 250 MB.' }, 413, credCors);
+        }
+        // Two different photos are often both called "1.jpg". Saving the second
+        // over the first would change a picture somewhere else on the site, so
+        // a name already in use gets a number added and the admin is told the
+        // name actually used. Instruction PDFs are the exception: they are
+        // linked to products by name, so a new upload replaces the old on purpose.
+        let saveAs = key;
+        const store = pickBucket(which);
+        if (which !== 'instructions' && url.searchParams.get('replace') !== '1') {
+          const dot = key.lastIndexOf('.'), slash = key.lastIndexOf('/');
+          const stem = dot > slash ? key.slice(0, dot) : key, ext = dot > slash ? key.slice(dot) : '';
+          for (let n = 2; n < 200 && await store.head(saveAs); n++) saveAs = `${stem}-${n}${ext}`;
+        }
+        await store.put(saveAs, request.body, {
           httpMetadata: { contentType: sentType,
                           cacheControl: 'public, max-age=31536000' } });
-        return json({ ok: true, key }, 200, credCors);
+        await logAction(env, who, 'uploaded ' + which + '/' + saveAs);
+        return json({ ok: true, key: saveAs, renamed: saveAs !== key }, 200, credCors);
       }
 
       if (path.startsWith('/admin/file/')) {
@@ -701,9 +810,10 @@ const handler = {
             return json({ error: 'The site needs that file to work, so it cannot be removed here.' }, 403, credCors);
           }
           await bucket.delete(key);
+          await logAction(env, who, 'deleted file ' + bucketName + '/' + key);
           return json({ ok: true }, 200, credCors);
         }
-        return serveFile(bucket, key, request, { private: bucket === env.PROOF });
+        return serveFile(bucket, key, request, { private: bucket === env.PROOF, short: bucket === env.INSTRUCTIONS });
       }
 
       /* ---- who may sign in ---- */
@@ -737,6 +847,7 @@ const handler = {
           'insert into admin_users (email, display_name, prefs, setup_token, setup_expires, access) values (?,?,?,?,?,?)')
           .bind(addr, text(display_name, 60) || addr.split('@')[0], '{}', await tokenDigest(token), expires,
                 newAccess === undefined ? null : newAccess).run();
+        await logAction(env, who, 'added person ' + addr, 'access: ' + (newAccess || 'everything'));
         return json({ ok: true, email: addr, token, expires }, 200, credCors);
       }
 
@@ -761,6 +872,7 @@ const handler = {
           const expires = new Date(Date.now() + 7 * 86400000).toISOString();
           await env.DB.prepare('update admin_users set setup_token = ?, setup_expires = ? where email = ?')
             .bind(await tokenDigest(token), expires, addr).run();
+          await logAction(env, who, 'issued sign-in link for ' + addr);
           return json({ ok: true, email: addr, token, expires }, 200, credCors);
         }
 
@@ -807,6 +919,8 @@ const handler = {
             await env.DB.prepare('update admin_users set session_epoch = session_epoch + 1 where email = ?')
               .bind(addr).run();
           }
+          await logAction(env, who, 'changed person ' + addr,
+            [accessSet !== undefined ? 'access: ' + (accessSet || 'everything') : '', disabled === 1 ? 'switched off' : disabled === 0 ? 'switched on' : ''].filter(Boolean).join('; '));
           return json({ ok: true }, 200, credCors);
         }
 
@@ -819,6 +933,7 @@ const handler = {
           if (left.n === 0) return json({ error: 'That is the last person with full access.' }, 400, credCors);
           await env.DB.prepare('delete from admin_users where email = ?').bind(addr).run();
           await env.DB.prepare('delete from auth_attempts where email = ?').bind(addr).run();
+          await logAction(env, who, 'removed person ' + addr);
           return json({ ok: true }, 200, credCors);
         }
       }

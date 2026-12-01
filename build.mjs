@@ -1375,7 +1375,17 @@ writeFileSync(join(DIST, '_headers'), [
 // Old addresses from the previous website, sent on to their new homes so
 // links and search rankings carry over. Maintained in data/redirects.txt.
 try {
-  writeFileSync(join(DIST, '_redirects'), readFileSync(join(ROOT, 'data/redirects.txt'), 'utf8'));
+  const redirects = readFileSync(join(ROOT, 'data/redirects.txt'), 'utf8');
+  writeFileSync(join(DIST, '_redirects'), redirects);
+  // An old address forwarded to a page that has since been renamed or removed
+  // lands the visitor on "not found". Say so at build time, where it can be fixed.
+  const made = new Set(sitePages);
+  const dead = redirects.split('\n').map(l => l.trim().split(/\s+/)).filter(p => p.length >= 2 && !p[0].startsWith('#'))
+    .filter(p => p[1].startsWith('/') && !made.has(p[1]));
+  if (dead.length) {
+    console.warn(`WARNING: ${dead.length} redirect(s) in data/redirects.txt point at pages that no longer exist:`);
+    dead.slice(0, 20).forEach(p => console.warn(`  ${p[0]}  ->  ${p[1]}`));
+  }
 } catch { /* no redirect map yet */ }
 
 console.log(`Sitemap: ${pages.length} pages at ${SITE_URL} — search engines ${INDEXABLE ? 'ALLOWED' : 'kept out (set INDEXABLE=1 at launch)'}`);

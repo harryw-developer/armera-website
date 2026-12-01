@@ -44,16 +44,18 @@
 
       rows.filter(function (r) { return /^\d\d-/.test(r.key); }).forEach(function (row) {
         var cat = row.data;
-        items.push({ title: cat.name, sub: cat.ranges.length + ' ranges', href: '/products/' + cat.slug + '/', kind: 'Category', terms: cat.name });
+        if (!cat || typeof cat !== 'object' || !cat.slug) return;
+        items.push({ title: cat.name, sub: (cat.ranges || []).length + ' ranges', href: '/products/' + cat.slug + '/', kind: 'Category', terms: cat.name });
         (cat.ranges || []).forEach(function (rg) {
           items.push({
             title: rg.title, sub: cat.name, href: '/products/' + cat.slug + '/' + rg.slug + '/',
             kind: 'Range', terms: [rg.name, rg.title, rg.tagline].join(' ')
           });
           (rg.products || []).forEach(function (p) {
+            if (!p || !p.slug) return;
             var skus = (p.variants || []).map(function (v) { return v.sku; }).join(' ');
             var fins = (p.variants || []).map(function (v) { return v.finish; }).join(' ');
-            var prices = (p.variants || []).map(function (v) { return v.price; });
+            var prices = (p.variants || []).map(function (v) { return Number(v.price); }).filter(isFinite);
             var min = prices.length ? Math.min.apply(null, prices) : null;
             items.push({
               title: p.name, sub: rg.title + (min ? ' · from £' + min.toLocaleString('en-GB') : ''),
