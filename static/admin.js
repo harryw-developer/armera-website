@@ -2251,6 +2251,12 @@
               onclick: function () { if (!(v.products || []).length) delete v.products; persist().then(draw); } }));
           }
         }));
+        item.appendChild(el('button', {
+          class: 'abtn abtn--ghost abtn--sm', type: 'button',
+          text: v.productsOnly ? 'Product pages only' : 'On How-to page',
+          title: v.productsOnly ? 'Not listed on the How-to videos page. Click to list it there too.' : 'Listed on the How-to videos page. Click to keep it to product pages only.',
+          onclick: function () { if (v.productsOnly) delete v.productsOnly; else v.productsOnly = true; draw(); persist(); }
+        }));
         item.appendChild(el('button', { class: 'abtn abtn--ghost abtn--sm', text: '↑', onclick: function () { if (i > 0) { videos.splice(i - 1, 0, videos.splice(i, 1)[0]); draw(); persist(); } } }));
         item.appendChild(el('button', { class: 'abtn abtn--ghost abtn--sm', text: '↓', onclick: function () { if (i < videos.length - 1) { videos.splice(i + 1, 0, videos.splice(i, 1)[0]); draw(); persist(); } } }));
         item.appendChild(el('button', {
@@ -2276,17 +2282,24 @@
     var thumbFile = el('input', { type: 'file', accept: 'image/*' });
     panel.appendChild(lbl('Title')); panel.appendChild(title);
     panel.appendChild(lbl('YouTube link')); panel.appendChild(url);
+    var filmFile = el('input', { type: 'file', accept: 'video/mp4,video/webm' });
+    panel.appendChild(lbl('…or upload the film itself', 'For a film that is not on YouTube. MP4 works everywhere. It plays on the site itself. Leave the YouTube link empty if you use this.'));
+    panel.appendChild(filmFile);
     panel.appendChild(lbl('Thumbnail image')); panel.appendChild(thumbFile);
     panel.appendChild(el('button', {
       class: 'abtn', text: 'Add video', style: 'margin-top:20px;display:block',
       onclick: function () {
         var t = title.value.trim(), u = url.value.trim();
         if (!t) return msg(panel, 'Please give the video a title.', 'err');
-        if (!/^https?:\/\//.test(u)) return msg(panel, 'Please paste the full YouTube link (starting https://).', 'err');
+        var film = filmFile.files[0];
+        if (!film && !/^https?:\/\//.test(u)) return msg(panel, 'Please paste the full YouTube link (starting https://), or choose a film to upload.', 'err');
         if (!thumbFile.files[0]) return msg(panel, 'Please choose a thumbnail image.', 'err');
-        uploadTo('videos', thumbFile.files[0]).then(function (fname) {
+        var ready = film
+          ? uploadTo('videos', film, 'Uploading the film').then(function (fname) { u = cfg.assets + '/videos/' + encodeURIComponent(fname); })
+          : Promise.resolve();
+        ready.then(function () { return uploadTo('videos', thumbFile.files[0]); }).then(function (fname) {
           videos.push({ title: t, url: u, thumb: fname });
-          title.value = url.value = ''; thumbFile.value = '';
+          title.value = url.value = ''; thumbFile.value = ''; filmFile.value = '';
           draw();
           return persist();
         }).catch(function (e) { msg(panel, 'Thumbnail upload failed: ' + e.message, 'err'); });

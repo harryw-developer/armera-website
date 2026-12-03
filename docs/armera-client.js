@@ -123,8 +123,16 @@
       var name = bucketName(bucket);
       return {
         list: function (prefix, opts) {
+          // Listing a folder gives names inside that folder ("photo.jpg"), not
+          // the full path — callers add the folder themselves.
+          var folder = prefix ? String(prefix).replace(/\/+$/, '') + '/' : '';
           return call('/admin/files?bucket=' + encodeURIComponent(name) +
-                      '&prefix=' + encodeURIComponent(prefix || ''));
+                      '&prefix=' + encodeURIComponent(folder)).then(function (res) {
+            if (res.error || !folder || !Array.isArray(res.data)) return res;
+            res.data = res.data.filter(function (f) { return f && f.name && f.name.indexOf(folder) === 0 && f.name.length > folder.length; })
+              .map(function (f) { return Object.assign({}, f, { name: f.name.slice(folder.length) }); });
+            return res;
+          });
         },
         remove: function (paths) {
           return Promise.all((paths || []).map(function (p) {

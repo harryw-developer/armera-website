@@ -1036,7 +1036,7 @@ const handler = {
       }
       if (!isEmail(row.email)) return json({ error: 'That email address does not look right.' }, 400);
 
-      // Furniture colours only. The same colour in several ranges is one sample.
+      // Furniture colours only.
       const ranges = await env.DB.prepare(`select r.slug, r.name, r.swatches from catalogue_ranges r
           join catalogue_categories c on c.key = r.category_key
          where c.slug = 'furniture-and-basins' and r.swatches is not null order by r.position`).all();
@@ -1044,16 +1044,16 @@ const handler = {
       for (const r of ranges.results) {
         for (const sw of (JSON.parse(r.swatches || '[]') || [])) {
           if (!sw || !sw.name) continue;
-          const k = `${sw.code || ''}|${String(sw.name).toLowerCase()}`;
-          if (!known.has(k)) known.set(k, { name: sw.name, code: sw.code || '', ranges: [] });
-          if (!known.get(k).ranges.includes(r.name)) known.get(k).ranges.push(r.name);
+          // each range's colour is its own sample (a fluted finish is not the smooth one)
+          known.set(`${r.slug}|${sw.code || ''}|${String(sw.name).toLowerCase()}`,
+                    { name: sw.name, code: sw.code || '', range: r.name });
         }
       }
       const chosen = [];
       for (const item of (Array.isArray(g.swatches) ? g.swatches : []).slice(0, 40)) {
-        const hit = item && known.get(`${item.code || ''}|${String(item.name || '').toLowerCase()}`);
-        if (hit && !chosen.some(c => c.name === hit.name && c.code === hit.code)) {
-          chosen.push({ name: hit.name, code: hit.code, range: hit.ranges.join(', ') });
+        const hit = item && known.get(`${item.range || ''}|${item.code || ''}|${String(item.name || '').toLowerCase()}`);
+        if (hit && !chosen.some(c => c.name === hit.name && c.code === hit.code && c.range === hit.range)) {
+          chosen.push({ name: hit.name, code: hit.code, range: hit.range });
         }
       }
       if (!chosen.length) return json({ error: 'Please choose at least one colour.' }, 400);

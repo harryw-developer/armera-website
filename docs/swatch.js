@@ -42,44 +42,33 @@
   var wanted = '';
   try { wanted = new URLSearchParams(location.search).get('range') || ''; } catch (e) {}
 
-  // Colours are grouped under each range, each with that range's own picture
-  // (Palladium's are fluted, like its doors). A colour offered in several
-  // ranges is the same sample, so ticking it in one range ticks it in the others.
+  // Colours are grouped under each range, each with that range's own picture.
+  // Every one is its own sample — Palladium's fluted Potter's clay is not the
+  // same thing as Atoll's smooth one — so each is ticked separately.
   function collect(rows) {
-    var pic = {}, ranges = [];
-    var keyOf = function (s) { return (s.code ? String(s.code) : '') + '|' + String(s.name).toLowerCase(); };
+    var ranges = [];
     (rows || []).filter(function (r) { return /^\d\d-/.test(r.key) && r.data && r.data.slug === 'furniture-and-basins'; })
       .forEach(function (row) {
         (row.data.ranges || []).forEach(function (rg) {
           var list = [];
           (rg.swatches || []).forEach(function (s) {
-            if (!s || !s.name) return;
-            var k = keyOf(s);
-            if (!pic[k] && s.img) pic[k] = s.img;     // borrowed only where a range has no picture of its own
-            list.push({ key: k, code: s.code || '', name: s.name, own: s.img || null });
+            if (!s || !s.name || !s.img) return;
+            list.push({ key: rg.slug + '|' + (s.code || '') + '|' + String(s.name).toLowerCase(),
+                        range: rg.slug, code: s.code || '', name: s.name, img: s.img });
           });
           if (list.length) ranges.push({ slug: rg.slug, name: rg.name, colours: list });
         });
       });
-    ranges.forEach(function (rg) {
-      rg.colours = rg.colours.filter(function (c) { c.img = c.own || pic[c.key]; return c.img; });
-    });
-    return ranges.filter(function (rg) { return rg.colours.length; });
+    return ranges;
   }
 
   function choice(c) {
     var lab = el('label', 'sw-pick');
     var box = document.createElement('input');
     box.type = 'checkbox';
-    box.value = JSON.stringify({ code: c.code, name: c.name });
+    box.value = JSON.stringify({ range: c.range, code: c.code, name: c.name });
     box.setAttribute('data-colour', c.key);
-    box.addEventListener('change', function () {
-      // the same colour under another range is the same sample
-      Array.prototype.forEach.call(form.querySelectorAll('.sw-pick input'), function (o) {
-        if (o !== box && o.getAttribute('data-colour') === c.key) o.checked = box.checked;
-      });
-      tally();
-    });
+    box.addEventListener('change', tally);
     var chip = el('span', 'sw-chip');
     var im = document.createElement('img');
     im.src = cfg.assets + '/swatches/' + filePath(c.img);

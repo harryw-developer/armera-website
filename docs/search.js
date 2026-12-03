@@ -68,7 +68,7 @@
       });
 
       var vids = (rows.filter(function (r) { return r.key === 'videos'; })[0] || {}).data || [];
-      (Array.isArray(vids) ? vids : []).forEach(function (v) {
+      (Array.isArray(vids) ? vids : []).filter(function (v) { return v && !v.productsOnly; }).forEach(function (v) {
         items.push({ title: v.title, sub: 'How-to video', href: '/support/how-to-videos/', kind: 'Video', terms: v.title });
       });
 

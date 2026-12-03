@@ -363,6 +363,7 @@
       });
       if (shots.length) addGalleryStrip(p, shots);
       addStageArrows();
+      wireFilms();
     }).catch(function () {});
 
     // Hand-picked pairings chosen in the admin
@@ -408,6 +409,33 @@
                            function () { return path; }, true, g.caption || 'In a bathroom'));
     });
     stage.appendChild(strip);
+  }
+
+  // A film held on the site itself (not YouTube) plays over the page, so the
+  // visitor is not sent away to a bare video tab.
+  function wireFilms() {
+    Array.prototype.forEach.call(root.querySelectorAll('#product-docs a.doc-link'), function (a) {
+      if (a.getAttribute('data-film') || !/\.(mp4|webm|m4v)(\?|$)/i.test(a.getAttribute('href') || '')) return;
+      a.setAttribute('data-film', '1');
+      a.addEventListener('click', function (e) {
+        e.preventDefault();
+        var back = document.createElement('div');
+        back.className = 'film-back';
+        var v = document.createElement('video');
+        v.src = a.href; v.controls = true; v.autoplay = true; v.playsInline = true;
+        v.setAttribute('playsinline', '');
+        var x = document.createElement('button');
+        x.type = 'button'; x.className = 'film-x'; x.setAttribute('aria-label', 'Close video'); x.textContent = '×';
+        var shut = function () { v.pause(); back.remove(); document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
+        var onKey = function (ev) { if (ev.key === 'Escape') shut(); };
+        back.addEventListener('click', function (ev) { if (ev.target === back) shut(); });
+        x.addEventListener('click', shut);
+        document.addEventListener('keydown', onKey);
+        back.appendChild(v); back.appendChild(x);
+        document.body.style.overflow = 'hidden';
+        document.body.appendChild(back);
+      });
+    });
   }
 
   // Arrows either side of the photo, to step through its pictures without

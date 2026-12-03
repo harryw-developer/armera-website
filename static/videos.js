@@ -14,6 +14,7 @@
       empty.style.display = 'block';
       return;
     }
+    videos = videos.filter(function (v) { return v && !v.productsOnly; });   // some films belong only on product pages
     videos.forEach(function (v) {
       var a = document.createElement('a');
       a.className = 'video-card';
