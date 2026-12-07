@@ -1148,10 +1148,10 @@ table.guar-products td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(-
 
 /* a film as a range banner */
 /* shown whole at its own shape — a film has words on screen that must not be cut off */
-.range-hero .range-film { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; background: #111; }
-/* Never taller than a little over half the screen, so the range name and the
-   start of the page below are always in view: the film narrows to keep its shape. */
-.range-hero--film { max-width: min(100%, calc(46vh * 16 / 9), 900px); margin-left: auto; margin-right: auto; }
+.range-hero .range-film { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: max(240px, min(52vh, calc(100vh - 384px))); object-fit: contain; background: #111; }
+/* The dark band runs the full width of the page; the film sits whole in the
+   middle of it, never taller than about half the screen, so the range name and
+   the start of the page below are always in view. */
 .film-sound { position: absolute; right: 16px; top: 16px; padding: 8px 16px; border: 1px solid rgba(255,255,255,.7); background: rgba(28,27,24,.45); color: #f4f1e9;
   font-family: var(--sans); font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; cursor: pointer; backdrop-filter: blur(4px); }
 .film-sound:hover { background: rgba(28,27,24,.7); }
