@@ -197,7 +197,7 @@
     }
 
     return crumbs([{ label: 'Home', href: '/' }, { label: 'Products', href: '/products/' }, { label: cat.name, href: '/products/' + cat.slug + '/' }, { label: range.name }]) +
-      '<figure class="range-hero">' + (range.hero.video
+      '<figure class="range-hero' + (range.hero.video ? ' range-hero--film' : '') + '">' + (range.hero.video
         // A film as the banner: it starts by itself, silently (browsers only
         // allow that without sound), with a button to turn the sound on.
         ? '<video class="range-film" autoplay muted loop playsinline preload="metadata" poster="' + lifeImg(range.hero.img) + '" src="' +
