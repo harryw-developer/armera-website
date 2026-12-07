@@ -1103,6 +1103,30 @@
     d.appendChild(heroFile);
     d.appendChild(lbl('Hero caption')); d.appendChild(heroCap);
 
+    // A film in place of the banner photo. It starts by itself, without sound,
+    // when the range page opens; the photo above is shown while it loads.
+    d.appendChild(lbl('Banner film (optional)', 'An MP4 that plays across the top of the range page in place of the banner photo. It starts silently by itself, with a “Sound on” button for visitors. Keep it short — under a minute and under about 20 MB.'));
+    var filmNow = el('p', { class: 'small' });
+    var filmFileIn = el('input', { type: 'file', accept: 'video/mp4,video/webm' });
+    var drawFilm = function () {
+      filmNow.innerHTML = '';
+      range.hero = range.hero || {};
+      if (range.hero.video) {
+        filmNow.appendChild(el('span', { text: 'Current film: ' + range.hero.video + '  ' }));
+        filmNow.appendChild(el('button', { class: 'abtn abtn--ghost abtn--sm', type: 'button', text: 'Remove film',
+          onclick: function () { delete range.hero.video; drawFilm(); msg(d, 'Film removed — press Save range details to keep that.', 'ok'); } }));
+      } else filmNow.appendChild(el('span', { text: 'No film — the banner shows the hero photo.' }));
+    };
+    drawFilm();
+    filmFileIn.addEventListener('change', function () {
+      if (!filmFileIn.files[0]) return;
+      uploadTo('videos', filmFileIn.files[0], 'Uploading the film').then(function (fname) {
+        range.hero = range.hero || {}; range.hero.video = fname; filmFileIn.value = ''; drawFilm();
+        msg(d, 'Film uploaded — press Save range details to put it live.', 'ok');
+      }).catch(function (e) { msg(d, 'Upload failed: ' + e.message, 'err'); });
+    });
+    d.appendChild(filmNow); d.appendChild(filmFileIn);
+
     /* swatches */
     d.appendChild(lbl('Colours', 'The round colour swatches on the range page. Code is a short label such as 11 or 23 — use the same code on a product option to link them. Name is what customers read. The image is a small square of the colour.'));
     var swWrap = el('div', {});

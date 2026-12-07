@@ -42,7 +42,7 @@
 /products/accessories/scene/scene-600mm-round-led-demister-mirror /products/accessories-and-mirrors/scene/ 301
 /products/accessories/scene/scene-600x800mm-square-led-demister-mirror /products/accessories-and-mirrors/scene/ 301
 /products/accessories/scene/scene-800mm-round-led-demister-mirror /products/accessories-and-mirrors/scene/ 301
-/products/accessories/scene/scene-rectangular-led-demister-mirror-cabinet /products/accessories-and-mirrors/scene/ 301
+/products/accessories/scene/scene-rectangular-led-demister-mirror-cabinet /products/accessories-and-mirrors/scene/scene-500x700-mirror-cabinet/ 301
 /products/furniture-and-basins/atoll/atoll-1200mm-2-drawer-wall-hung-unit /products/furniture-and-basins/atoll-furniture/1200mm-2-drawer-wall-hung-unit/ 301
 /products/furniture-and-basins/atoll/atoll-1500mm-2-door-wall-hung-cabinet /products/furniture-and-basins/atoll-furniture/1500mm-2-door-wall-hung-cabinet/ 301
 /products/furniture-and-basins/atoll/atoll-600mm-2-drawer-wall-hung-unit /products/furniture-and-basins/atoll-furniture/600mm-2-drawer-wall-hung-unit/ 301
@@ -198,3 +198,6 @@
 /products/wcs/lagoon/lagoon-wall-hung-wc-with-seat-and-vortex-flush /products/wcs/ 301
 /products/wcs/lagoon/wc-seat-hinge-cover-caps /products/wcs/ 301
 /find-a-retailer /retailers/ 301
+# Printed QR codes in showrooms (see "QR CODES" folder). These must keep working.
+/wcs/mayavideo /products/wcs/maya/ 301
+/scene/cabinetmirror /products/accessories-and-mirrors/scene/scene-500x700-mirror-cabinet/ 301

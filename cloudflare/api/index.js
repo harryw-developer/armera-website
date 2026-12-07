@@ -94,7 +94,7 @@ function filePerms(bucket, key) {
   return {
     products: ['catalogue'], swatches: ['catalogue'], drawings: ['catalogue'],
     lifestyle: ['catalogue', 'pages'], documents: ['brochure'], gallery: ['gallery'],
-    videos: ['videos'], fonts: ['pages']
+    videos: ['videos', 'catalogue'], fonts: ['pages']
   }[folder] || null;
 }
 

@@ -197,8 +197,15 @@
     }
 
     return crumbs([{ label: 'Home', href: '/' }, { label: 'Products', href: '/products/' }, { label: cat.name, href: '/products/' + cat.slug + '/' }, { label: range.name }]) +
-      '<figure class="range-hero"><img data-frame="banner" src="' + lifeImg(range.hero.img) + '" data-img="' + esc(range.hero.img) + '" alt="' + esc(range.hero.caption || range.name) + '">' +
-      (range.hero.caption ? '<figcaption>' + esc(range.hero.caption) + '</figcaption>' : '') + '</figure>' +
+      '<figure class="range-hero">' + (range.hero.video
+        // A film as the banner: it starts by itself, silently (browsers only
+        // allow that without sound), with a button to turn the sound on.
+        ? '<video class="range-film" autoplay muted loop playsinline preload="metadata" poster="' + lifeImg(range.hero.img) + '" src="' +
+          cfg.assets + '/videos/' + filePath(range.hero.video) + '" aria-label="' + esc(range.hero.caption || range.name) + '"></video>' +
+          '<button type="button" class="film-sound" aria-pressed="false">Sound on</button>'
+        : '<img data-frame="banner" src="' + lifeImg(range.hero.img) + '" data-img="' + esc(range.hero.img) + '" alt="' + esc(range.hero.caption || range.name) + '">') +
+      // the caption describes the photograph, so it is not laid over a film
+      (range.hero.caption && !range.hero.video ? '<figcaption>' + esc(range.hero.caption) + '</figcaption>' : '') + '</figure>' +
       '<section class="pad--tight"><div class="range-intro"><div>' +
       '<span class="eyebrow">' + esc(cat.name) + '</span>' +
       '<h1 style="margin:14px 0 18px">' + esc(range.title) + '</h1>' +
@@ -409,6 +416,22 @@
                            function () { return path; }, true, g.caption || 'In a bathroom'));
     });
     stage.appendChild(strip);
+  }
+
+  // The banner film's sound button, and a nudge for browsers that hold back autoplay.
+  function wireBannerFilm() {
+    var v = root.querySelector('.range-film'), b = root.querySelector('.film-sound');
+    if (!v) return;
+    v.muted = true;
+    var p = v.play(); if (p && p.catch) p.catch(function () { v.controls = true; });   // autoplay refused: show the controls
+    if (!b) return;
+    b.addEventListener('click', function () {
+      v.muted = !v.muted;
+      if (!v.muted) { v.loop = false; v.currentTime = 0; v.play(); }
+      b.textContent = v.muted ? 'Sound on' : 'Sound off';
+      b.setAttribute('aria-pressed', v.muted ? 'false' : 'true');
+    });
+    v.addEventListener('ended', function () { v.muted = true; v.loop = true; v.play(); b.textContent = 'Sound on'; b.setAttribute('aria-pressed', 'false'); });
   }
 
   // A film held on the site itself (not YouTube) plays over the page, so the
@@ -627,6 +650,7 @@
       }
     }
     root.innerHTML = html;
+    wireBannerFilm();
     bind(bound);
     if (bound) loadProductDocs(cats, segs, bound);
     if (window.armeraFocus) window.armeraFocus(root);
