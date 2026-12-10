@@ -22,6 +22,20 @@ INCLUDE_ADMIN=1 DATA_URL="$API" OUT_DIR=cloudflare/site/public node build.mjs
 echo "— publishing to Cloudflare —"
 (cd cloudflare/site && npx -y wrangler@latest deploy)
 
+echo "— checking the printed QR code addresses on the live site —"
+# Each must end, after any forwarding, on a page that answers properly.
+LIVE=${LIVE:-https://armera.hayesbrow.com}
+sleep 15
+bad=0
+grep -v '^#' data/qr-codes.txt | awk 'NF{print $1}' | while read -r path; do
+  out=$(curl -s -o /dev/null -L --max-redirs 3 -w '%{http_code} %{url_effective}' -A 'Mozilla/5.0 armera-qr-check' "$LIVE$path")
+  case "$out" in
+    200*) echo "  ok   $path  ->  ${out#200 }" ;;
+    *)    echo "  FAIL $path  ->  $out"; echo fail > /tmp/armera-qr-fail ;;
+  esac
+done
+if [ -f /tmp/armera-qr-fail ]; then rm -f /tmp/armera-qr-fail; echo "!! A printed QR code address is NOT working on $LIVE. Fix data/redirects.txt and deploy again."; exit 1; fi
+
 echo "— building for GitHub Pages (public pages only) —"
 DATA_URL="$API" BASE_PATH=/armera-website node build.mjs
 echo "docs/ rebuilt — commit and push to publish"

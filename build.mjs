@@ -1376,7 +1376,21 @@ writeFileSync(join(DIST, '_headers'), [
 // links and search rankings carry over. Maintained in data/redirects.txt.
 try {
   const redirects = readFileSync(join(ROOT, 'data/redirects.txt'), 'utf8');
-  writeFileSync(join(DIST, '_redirects'), redirects);
+  // An old address may be followed with or without a final "/". Both forms
+  // are forwarded, whichever one was written in the list.
+  const both = [];
+  const seenFrom = new Set();
+  for (const line of redirects.split('\n')) {
+    const p = line.trim().split(/\s+/);
+    if (p.length < 2 || p[0].startsWith('#')) { both.push(line); continue; }
+    const bare = p[0].length > 1 ? p[0].replace(/\/+$/, '') : p[0];
+    for (const from of (bare === '/' ? ['/'] : [bare, bare + '/'])) {
+      if (seenFrom.has(from)) continue;
+      seenFrom.add(from);
+      both.push([from, ...p.slice(1)].join(' '));
+    }
+  }
+  writeFileSync(join(DIST, '_redirects'), both.join('\n') + '\n');
   // An old address forwarded to a page that has since been renamed or removed
   // lands the visitor on "not found". Say so at build time, where it can be fixed.
   const made = new Set(sitePages);
@@ -1386,7 +1400,28 @@ try {
     console.warn(`WARNING: ${dead.length} redirect(s) in data/redirects.txt point at pages that no longer exist:`);
     dead.slice(0, 20).forEach(p => console.warn(`  ${p[0]}  ->  ${p[1]}`));
   }
-} catch { /* no redirect map yet */ }
+
+  // Printed QR codes. Each address must be a page, or forward (in one step)
+  // to a page, that this build has actually made. If one would break — a
+  // range renamed, a product removed — refuse to build rather than publish a
+  // site that sends showroom visitors to "not found".
+  const rules = new Map(redirects.split('\n').map(l => l.trim().split(/\s+/)).filter(p => p.length >= 2 && !p[0].startsWith('#')).map(p => [p[0], p[1]]));
+  const slash = u => (u.endsWith('/') ? u : u + '/');
+  const broken = readFileSync(join(ROOT, 'data/qr-codes.txt'), 'utf8').split('\n')
+    .map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => l.split(/\s+/)[0])
+    .filter(u => {
+      const target = rules.get(u) || rules.get(u.replace(/\/$/, '')) || u;
+      return !made.has(slash(target));
+    });
+  if (broken.length) {
+    throw new Error('These printed QR code addresses would not reach a page:\n  ' + broken.join('\n  ') +
+      '\nAdd or correct a line for each in data/redirects.txt, then build again. Nothing has been published.');
+  }
+  console.log('QR codes: every printed address reaches a page.');
+} catch (e) {
+  // Only a missing redirect list is survivable. A broken QR code is not.
+  if (!e || e.code !== 'ENOENT') throw e;
+}
 
 console.log(`Sitemap: ${pages.length} pages at ${SITE_URL} — search engines ${INDEXABLE ? 'ALLOWED' : 'kept out (set INDEXABLE=1 at launch)'}`);
 console.log(`Built site into ${DIST}${BASE ? ` (base path ${BASE})` : ''}`);

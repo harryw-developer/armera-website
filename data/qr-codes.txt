@@ -1,0 +1,16 @@
+# Addresses printed on QR codes in showrooms and on display boards.
+# THESE MUST ALWAYS WORK. The build stops if any of them would not reach a
+# real page, and ./deploy.sh tests each one on the live site after publishing.
+# One per line: the address as printed (after www.armera.co.uk), then a note.
+/                                                                              ARMERA website QR code
+/products/furniture-and-basins/atoll                                           Atoll QR code
+/products/furniture-and-basins/opa                                             Opa QR code
+/products/furniture-and-basins/reef                                            Reef QR code
+/products/furniture-and-basins/palladium                                       SS Palladium QR code
+/products/furniture-and-basins/holloway-furniture                              SS Holloway QR code
+/products/showering/shower-sets                                                Shower Set QR code
+/products/wcs                                                                  WCs QR code
+/products/accessories/scene                                                    SS Mirrors QR code
+/products/accessories/scene/scene-rectangular-led-demister-mirror-cabinet      SS CABINET MIRROR QR code
+/scene/cabinetmirror                                                           cabinet mirror QR code
+/wcs/mayavideo                                                                 maya video QR code
