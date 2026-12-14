@@ -2342,7 +2342,7 @@
       'Everyone listed here appears as a pin on the <b>Find a retailer</b> map and in the list beside it. ' +
       'To add one: press <b>New retailer</b>, fill in the details, type the postcode, press <b>Locate from postcode</b>, then <b>Add retailer</b>.' }));
 
-    var filter = el('input', { type: 'text', placeholder: 'Filter by name, town or postcode', style: 'max-width:420px' });
+    var filter = el('input', { type: 'text', placeholder: 'Filter by name, town or postcode — or type “inactive”', style: 'max-width:420px' });
     panel.appendChild(filter);
     var list = el('div', { class: 'adm-list' });
     panel.appendChild(list);
@@ -2379,6 +2379,12 @@
       box.appendChild(lbl('Postcode', 'Used to place the pin on the map. Type it, then press “Locate from postcode” below.')); box.appendChild(postcode);
       box.appendChild(lbl('Phone')); box.appendChild(phone);
       box.appendChild(lbl('Website')); box.appendChild(website);
+      var shown = el('input', { type: 'checkbox' });
+      shown.checked = !r.inactive;
+      var shownRow = el('label', { style: 'display:flex;align-items:center;gap:10px;margin-top:18px;text-transform:none;letter-spacing:0;font-size:14.5px;color:var(--ink)' }, [shown, el('span', { text: 'Show this retailer on the website' })]);
+      shown.style.width = 'auto'; shown.style.margin = '0';
+      box.appendChild(shownRow);
+      box.appendChild(el('p', { class: 'hint', text: 'Untick to take them off the map without deleting their details — tick again to bring them back.' }));
       box.appendChild(lbl('Map position', 'Where the pin sits. Press “Locate from postcode” to fill this in automatically. Only type numbers here if the postcode is not recognised.'));
       var geo = el('div', { class: 'adm-row' });
       lat.style.maxWidth = '150px'; lng.style.maxWidth = '150px';
@@ -2410,9 +2416,10 @@
             r.town = town.value.trim(); r.county = county.value.trim();
             r.postcode = postcode.value.trim(); r.phone = phone.value.trim();
             r.website = website.value.trim(); r.lat = la; r.lng = ln;
+            if (shown.checked) delete r.inactive; else r.inactive = true;
             if (isNew) retailers.push(r);
             retailers.sort(function (a, b) { return (a.town || '').toLowerCase().localeCompare((b.town || '').toLowerCase()) || (a.name || '').toLowerCase().localeCompare((b.name || '').toLowerCase()); });
-            persist(isNew ? 'Retailer added — live on the map.' : 'Retailer saved — live on the map.').then(onDone);
+            persist(r.inactive ? 'Saved — kept on file, not shown on the website.' : isNew ? 'Retailer added — live on the map.' : 'Retailer saved — live on the map.').then(onDone);
           };
           if ((isNaN(la) || isNaN(ln)) && postcode.value.trim()) locate(postcode.value).then(apply);
           else apply(null);
@@ -2427,14 +2434,15 @@
       var q = filter.value.trim().toLowerCase();
       var matched = 0;
       retailers.forEach(function (r, i) {
-        var hay = (r.name + ' ' + (r.town || '') + ' ' + (r.postcode || '') + ' ' + (r.county || '')).toLowerCase();
+        var hay = (r.name + ' ' + (r.town || '') + ' ' + (r.postcode || '') + ' ' + (r.county || '') + (r.inactive ? ' inactive hidden' : ' active')).toLowerCase();
         if (q && hay.indexOf(q) === -1) return;
         matched++;
         if (matched > 60 && q === '') return;
         var item = el('div', { class: 'item' });
         var nm = el('span', { class: 'nm' });
         nm.appendChild(el('span', { text: r.name }));
-        nm.appendChild(el('span', { class: 'dim', style: 'display:block;font-size:11.5px', text: [r.town, r.postcode].filter(Boolean).join(', ') + (r.lat == null ? '  ⚠ no map position' : '') }));
+        nm.appendChild(el('span', { class: 'dim', style: 'display:block;font-size:11.5px', text: [r.town, r.postcode].filter(Boolean).join(', ') + (r.lat == null ? '  ⚠ no map position' : '') + (r.inactive ? '  ·  INACTIVE — not shown on the website' : '') }));
+        if (r.inactive) item.style.opacity = '.62';
         item.appendChild(nm);
         item.appendChild(el('button', {
           class: 'abtn abtn--ghost abtn--sm', text: 'Edit',

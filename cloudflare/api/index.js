@@ -302,7 +302,7 @@ async function catalogueRows(db) {
 
 /* ---------- the PostgREST subset the site uses ---------- */
 
-async function siteContent(db, url) {
+async function siteContent(db, url, staff = false) {
   const select = url.searchParams.get('select') || 'key,data';
   const keyFilter = url.searchParams.get('key');
 
@@ -333,6 +333,15 @@ async function siteContent(db, url) {
   }
 
   if (wanted) rows = rows.filter(r => wanted.includes(r.key));
+  if (!staff) {
+    rows = rows.map(r => (r.key === 'retailers' && Array.isArray(r.data))
+      ? { ...r, data: r.data.filter(x => !(x && x.inactive)).map(x => {
+          if (!x || typeof x !== 'object') return x;
+          const { email, note, ...rest } = x;
+          return rest;
+        }) }
+      : r);
+  }
   if ((url.searchParams.get('order') || '').startsWith('key')) rows.sort((a, b) => a.key.localeCompare(b.key));
 
   const cols = select.split(',').map(s => s.trim());
@@ -497,17 +506,12 @@ const handler = {
 
     if (path === '/rest/v1/site_content') {
       try {
-        const rows = await siteContent(env.DB, url);
-        // Retailers' email addresses are for staff. The public map never shows
-        // them, so they are only sent to someone signed in to the admin.
-        const hasEmails = rows.some(r => r.key === 'retailers' && Array.isArray(r.data));
-        if (hasEmails && !(request.headers.has('Authorization') && await requireAuth(request, env))) {
-          for (const r of rows) {
-            if (r.key === 'retailers' && Array.isArray(r.data)) {
-              r.data = r.data.map(x => { if (!x || typeof x !== 'object') return x; const { email, ...rest } = x; return rest; });
-            }
-          }
-        }
+        // Retailers' email addresses, and retailers marked inactive, are for
+        // staff only. Whether the caller is staff is settled first and the
+        // list is trimmed inside siteContent, before any columns are dropped —
+        // so it holds however the request is worded.
+        const staff = request.headers.has('Authorization') && Boolean(await requireAuth(request, env));
+        const rows = await siteContent(env.DB, url, staff);
         return json(rows);
       } catch (e) {
         console.error('site_content', e);
