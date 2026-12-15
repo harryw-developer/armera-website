@@ -35,7 +35,7 @@ const CARTO_KEY = 'cb1_30vv_1_debcb48eb777bc52077e4a38';
 
 // Short content hashes for cache-busting: a changed file gets a new URL, so a
 // browser can never pair a stale stylesheet with fresh scripts.
-const STATIC_FILES = ['styles.css', 'site.js', 'armera-client.js', 'search.js', 'track.js', 'guarantee.js', 'catalog.js', 'instructions.js', 'videos.js', 'retailers.js', 'admin.js', 'flowchart.js', 'swatch.js'];
+const STATIC_FILES = ['styles.css', 'site.js', 'armera-client.js', 'search.js', 'track.js', 'guarantee.js', 'catalog.js', 'instructions.js', 'videos.js', 'retailers.js', 'admin.js', 'flowchart.js', 'swatch.js', 'inspiration.js'];
 const assetVersions = Object.fromEntries(STATIC_FILES.map(f => [
   f, createHash('sha1').update(readFileSync(join(ROOT, 'static', f))).digest('hex').slice(0, 8)
 ]));
@@ -660,8 +660,8 @@ ${crumbs([{ label: 'Home', href: '/' }, { label: 'Privacy' }])}
 
     <h3>When you order a colour swatch</h3>
     <p><strong>What:</strong> your name, postal address and email address, the colours you asked for and, if you choose to give them, your company, telephone number and any note you add.</p>
-    <p><strong>Why:</strong> to post the samples to you and to contact you about your request.</p>
-    <p><strong>Our legal basis:</strong> it is necessary to do what you have asked us to do.</p>
+    <p><strong>Why:</strong> to post the samples to you and to deal with your request. If you tick the box saying you are happy for us to contact you about the samples afterwards, we may get in touch once to ask how you got on; if you do not tick it, we will not.</p>
+    <p><strong>Our legal basis:</strong> it is necessary to do what you have asked us to do; and, for any follow-up, your consent, which you can withdraw at any time by telling us.</p>
     <p><strong>How long:</strong> normally for no more than two years after your request.</p>
 
     <h3>When you contact us</h3>
@@ -751,7 +751,7 @@ ${crumbs([{ label: 'Home', href: '/' }, { label: 'Inspiration' }])}
 </section>
 <section class="pad--tight">
   <div class="container">
-    <div class="masonry">
+    <div class="masonry" id="inspiration-wall">
       ${inspiration.map(im => `
       <figure>
         <img src="${ASSETS}/${im.file}" data-full="${ASSETS}/${im.file}" alt="ARMERA bathroom inspiration" loading="lazy" width="${im.w}" height="${im.h}">
@@ -770,7 +770,8 @@ ${crumbs([{ label: 'Home', href: '/' }, { label: 'Inspiration' }])}
     title: 'Inspiration — ARMERA',
     desc: 'Bathroom inspiration from ARMERA: rooms, materials and details from the collection.',
     path: '/inspiration/',
-    body
+    body,
+    extraBody: `<script src="${v('inspiration.js')}" defer></script>`
   }));
 }
 
@@ -1200,6 +1201,7 @@ ${field('postcode', 'Postcode', { required: true, autocomplete: 'postal-code', m
         <div class="gf-extra" aria-hidden="true">
           <label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
         </div>
+        <label class="sw-consent"><input type="checkbox" name="follow_up"> <span>I’m happy for ARMERA to contact me about these samples once I’ve had a chance to look at them.</span></label>
         <button type="submit" class="btn btn--solid" id="sw-send">Send my request</button>
         <p class="small" id="sw-msg"></p>
       </div>
@@ -1299,7 +1301,7 @@ writeFileSync(join(DIST, '.nojekyll'), '');
 
 const css = readFileSync(join(ROOT, 'static/styles.css'), 'utf8').replaceAll('ASSETS', ASSETS);
 writeFileSync(join(DIST, 'styles.css'), css);
-for (const f of ['site.js', 'search.js', 'track.js', 'guarantee.js', 'catalog.js', 'instructions.js', 'videos.js', 'retailers.js', 'admin.js', 'armera-client.js', 'flowchart.js', 'swatch.js']) {
+for (const f of ['site.js', 'search.js', 'track.js', 'guarantee.js', 'catalog.js', 'instructions.js', 'videos.js', 'retailers.js', 'admin.js', 'armera-client.js', 'flowchart.js', 'swatch.js', 'inspiration.js']) {
   writeFileSync(join(DIST, f), readFileSync(join(ROOT, 'static', f)));
 }
 
@@ -1386,6 +1388,9 @@ try {
     const bare = p[0].length > 1 ? p[0].replace(/\/+$/, '') : p[0];
     for (const from of (bare === '/' ? ['/'] : [bare, bare + '/'])) {
       if (seenFrom.has(from)) continue;
+      // Never forward an address to itself — the page would load for ever —
+      // and never forward away from a page this build has made.
+      if (from === p[1] || sitePages.includes(from)) continue;
       seenFrom.add(from);
       both.push([from, ...p.slice(1)].join(' '));
     }

@@ -42,6 +42,8 @@ export async function sendSwatchEmail(env, r) {
     ...(r.phone ? [`Telephone: ${r.phone}`] : []),
     ...(r.notes ? ['', 'Note from the customer:', r.notes] : []),
     '',
+    r.follow_up ? 'They are happy for us to get in touch about the samples.' : 'They did NOT tick the box to be contacted about the samples afterwards.',
+    '',
     'This request is also listed in the website admin under Swatch requests.'
   ].map(oneLineKeepingText).join('\r\n');
 

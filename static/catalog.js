@@ -144,6 +144,47 @@
     return '<p class="swatch-order"><a href="' + u('/order-swatch/') + '?range=' + seg(range.slug) + '">Order a colour swatch</a></p>';
   }
 
+  // A note that names another product by its order code ("requires an ARMERA
+  // DOCK TH.310") links that code to the product's page. The code is matched
+  // against every option's order code, in full or by its leading parts; where
+  // the same product sits in several ranges, the one in this range is used,
+  // and a code that could mean two different products is left as plain text.
+  var CODES = null;
+  function indexCodes(cats) {
+    CODES = {};
+    cats.forEach(function (c) {
+      c.ranges.forEach(function (rg) {
+        rg.products.forEach(function (x) {
+          var seen = {};
+          x.variants.forEach(function (v) {
+            var parts = String(v.sku || '').toUpperCase().split('.');
+            for (var n = parts.length; n >= 2; n--) {
+              var code = parts.slice(0, n).join('.');
+              if (seen[code]) continue;
+              seen[code] = true;
+              (CODES[code] = CODES[code] || []).push({ cat: c, rng: rg, p: x });
+            }
+          });
+        });
+      });
+    });
+  }
+  function linkCodes(text, cat, range, self) {
+    var safe = esc(text);
+    if (!CODES) return safe;
+    return safe.replace(/\b[A-Z]{2}\.\d{3}(?:\.[0-9A-Z]+)*\b/g, function (code) {
+      var hits = (CODES[code] || []).filter(function (h) { return h.p !== self; });
+      if (!hits.length) return code;
+      var slugs = {};
+      hits.forEach(function (h) { slugs[h.p.slug] = true; });
+      if (Object.keys(slugs).length > 1) return code;            // ambiguous: say nothing rather than guess
+      var pick = hits.filter(function (h) { return h.rng === range; })[0] ||
+                 hits.filter(function (h) { return h.cat === cat; })[0] || hits[0];
+      return '<a class="code-link" href="' + u('/products/' + pick.cat.slug + '/' + pick.rng.slug + '/' + pick.p.slug + '/') +
+        '" title="' + esc(pick.p.name) + '">' + code + '</a>';
+    });
+  }
+
   /* ---------- views ---------- */
   function productsIndex(cats) {
     document.title = 'Products — ARMERA';
@@ -220,7 +261,7 @@
           '<div class="pricefrom">' + fromLabel(p) + ' <span class="small">RRP</span></div>' +
           '<span class="cue">View details</span></div></a>';
       }).join('') + '</div>' +
-      (range.footnote ? '<p class="small" style="margin-top:38px;max-width:90ch">' + esc(range.footnote) + '</p>' : '') +
+      (range.footnote ? '<p class="small" style="margin-top:38px;max-width:90ch">' + linkCodes(range.footnote, cat, range, null) + '</p>' : '') +
       '</section>';
   }
 
@@ -268,7 +309,7 @@
     }
 
     var notes = [p.note].concat(p.notes || []).filter(Boolean).map(function (n) {
-      return '<p class="note">' + esc(n) + '</p>';
+      return '<p class="note">' + linkCodes(n, cat, range, p) + '</p>';
     }).join('');
 
     var basinNote = '';
@@ -301,7 +342,7 @@
       (p.dims ? '<p class="dims">' + esc(p.dims) + (/x/.test(p.dims) ? ' mm' : '') + '</p>' : '') +
       '<p class="from">' + fromLabel(p) + '<span class="inc">RRP inc. VAT</span></p>' +
       swatchButtons + (hasColours ? swatchLink(cat, range) : '') + table + notes + basinNote +
-      (p.footnote ? '<p class="footnote">' + esc(p.footnote) + '</p>' : '') +
+      (p.footnote ? '<p class="footnote">' + linkCodes(p.footnote, cat, range, p) + '</p>' : '') +
       assure + '</div>' +
       '<div id="product-docs"></div></div>' +
       (window.armeraFlow ? window.armeraFlow.block(p.flow) : '') +
@@ -622,6 +663,7 @@
   }).then(function (r) { return r.json(); }).then(function (rows) {
     var cats = tidy(rows.filter(function (r) { return /^\d\d-/.test(r.key); }).map(function (r) { return r.data; }));
     if (!cats.length) { root.innerHTML = notFound(); return; }
+    indexCodes(cats);
 
     var path = location.pathname;
     if (cfg.base && path.indexOf(cfg.base) === 0) path = path.slice(cfg.base.length);

@@ -8,20 +8,28 @@
     menu.querySelector('.close').addEventListener('click', function () { menu.classList.remove('open'); document.body.style.overflow = ''; });
   }
 
-  // inspiration lightbox
-  var figures = Array.prototype.slice.call(document.querySelectorAll('.masonry figure'));
+  // inspiration lightbox — reads the pictures on the page each time, so it
+  // also works for ones added after the page has loaded
   var lightbox = document.querySelector('.lightbox');
-  if (figures.length && lightbox) {
+  if (lightbox) {
     var lbImg = lightbox.querySelector('img');
     var idx = 0;
+    var figs = function () { return Array.prototype.slice.call(document.querySelectorAll('.masonry figure')); };
     var show = function (i) {
+      var figures = figs();
+      if (!figures.length) return;
       idx = (i + figures.length) % figures.length;
-      lbImg.src = figures[idx].querySelector('img').getAttribute('data-full') || figures[idx].querySelector('img').src;
+      var im = figures[idx].querySelector('img');
+      lbImg.src = im.getAttribute('data-full') || im.src;
+      lbImg.alt = im.alt || '';
       lightbox.classList.add('open');
       document.body.style.overflow = 'hidden';
     };
     var hide = function () { lightbox.classList.remove('open'); document.body.style.overflow = ''; };
-    figures.forEach(function (f, i) { f.addEventListener('click', function () { show(i); }); });
+    document.addEventListener('click', function (e) {
+      var f = e.target.closest ? e.target.closest('.masonry figure') : null;
+      if (f) show(figs().indexOf(f));
+    });
     lightbox.querySelector('.x').addEventListener('click', hide);
     lightbox.querySelector('.prev').addEventListener('click', function (e) { e.stopPropagation(); show(idx - 1); });
     lightbox.querySelector('.next').addEventListener('click', function (e) { e.stopPropagation(); show(idx + 1); });

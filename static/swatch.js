@@ -139,7 +139,8 @@
       body: JSON.stringify({
         name: val('name'), company: val('company'), email: val('email'), phone: val('phone'),
         address1: val('address1'), address2: val('address2'), town: val('town'), postcode: val('postcode'),
-        notes: val('notes'), swatches: chosen, website: val('website')
+        notes: val('notes'), swatches: chosen, website: val('website'),
+        follow_up: !!(form.querySelector('[name="follow_up"]') || {}).checked
       })
     }).then(function (r) {
       send.disabled = false;

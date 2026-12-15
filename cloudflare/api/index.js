@@ -735,7 +735,10 @@ const handler = {
         if (!Number.isInteger(id) || !['new', 'sent'].includes(status)) {
           return json({ error: 'That status is not one we use.' }, 400, credCors);
         }
-        await env.DB.prepare('update swatch_requests set status = ? where id = ?').bind(status, id).run();
+        // the date the samples went out is kept, so there is a record to follow up from
+        await env.DB.prepare('update swatch_requests set status = ?, sent_at = ? where id = ?')
+          .bind(status, status === 'sent' ? new Date().toISOString() : null, id).run();
+        await logAction(env, who, 'swatch request ' + id + ' marked ' + status);
         return json({ ok: true }, 200, credCors);
       }
 
@@ -1064,7 +1067,9 @@ const handler = {
       if (chosen.length > 12) return json({ error: 'Please choose no more than twelve colours.' }, 400);
       row.swatches = JSON.stringify(chosen);
 
-      const cols = ['name', 'company', 'email', 'phone', 'address1', 'address2', 'town', 'postcode', 'swatches', 'notes'];
+      // Only a clear yes counts as agreeing to be contacted afterwards.
+      row.follow_up = g.follow_up === true ? 1 : 0;
+      const cols = ['name', 'company', 'email', 'phone', 'address1', 'address2', 'town', 'postcode', 'swatches', 'notes', 'follow_up'];
       const saved = await env.DB.prepare(
         `insert into swatch_requests (${cols.join(',')}) values (${cols.map(() => '?').join(',')}) returning id`)
         .bind(...cols.map(c => row[c] ?? null)).first();

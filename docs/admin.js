@@ -1414,6 +1414,41 @@
     box.appendChild(imgWrap);
     drawImages();
 
+    /* ---- more photos of this product ---- */
+    box.appendChild(lbl('More photos of this product', 'Extra pictures shown as small thumbnails under the main photo — close-ups, the parts of a set, the product from another angle. Customers click one to see it large. Upload as many as you like; use ↑ ↓ to order them.'));
+    var extraPhotos = (p.gallery || []).slice();
+    var extraWrap = el('div', {});
+    var drawExtra = function () {
+      extraWrap.innerHTML = '';
+      if (!extraPhotos.length) extraWrap.appendChild(el('p', { class: 'hint', text: 'None yet.' }));
+      extraPhotos.forEach(function (fname, i) {
+        var row = el('div', { class: 'imgrow' });
+        row.appendChild(thumbFor(fname));
+        row.appendChild(el('span', { class: 'small', text: fname }));
+        row.appendChild(el('button', { class: 'abtn abtn--ghost abtn--sm', type: 'button', text: '↑', onclick: function () { if (i > 0) { extraPhotos.splice(i - 1, 0, extraPhotos.splice(i, 1)[0]); drawExtra(); } } }));
+        row.appendChild(el('button', { class: 'abtn abtn--ghost abtn--sm', type: 'button', text: '↓', onclick: function () { if (i < extraPhotos.length - 1) { extraPhotos.splice(i + 1, 0, extraPhotos.splice(i, 1)[0]); drawExtra(); } } }));
+        row.appendChild(cropButton(fname, 'products', function () { drawExtra(); }));
+        row.appendChild(el('button', { class: 'abtn abtn--danger abtn--sm', type: 'button', text: 'Remove',
+          title: 'Take this picture off the product. The file itself is kept.',
+          onclick: function () { extraPhotos.splice(i, 1); drawExtra(); } }));
+        extraWrap.appendChild(row);
+      });
+    };
+    drawExtra();
+    box.appendChild(extraWrap);
+    var extraFile = el('input', { type: 'file', accept: 'image/*', multiple: 'multiple' });
+    extraFile.addEventListener('change', function () {
+      var chosen = [].slice.call(extraFile.files || []);
+      if (!chosen.length) return;
+      chosen.reduce(function (chain, f) {
+        return chain.then(function () { return uploadTo('products', f).then(function (fname) { extraPhotos.push(fname); drawExtra(); }); });
+      }, Promise.resolve()).then(function () {
+        extraFile.value = '';
+        msg(box, chosen.length + ' photo' + (chosen.length === 1 ? '' : 's') + ' added — press Save product to keep ' + (chosen.length === 1 ? 'it' : 'them') + '.', 'ok');
+      }).catch(function (e) { msg(box, 'Upload failed: ' + e.message, 'err'); });
+    });
+    box.appendChild(extraFile);
+
     /* ---- dimensional drawing ---- */
     box.appendChild(el('hr', { class: 'rule' }));
     box.appendChild(lbl('Dimensional drawing', 'The measured drawing PDF for this product. It is offered on the product page and becomes page two of the specification sheet.'));
@@ -1594,6 +1629,7 @@
         var newFirst = p.variants[0] && p.variants[0].image;
         if (p.image && p.image === tileAtOpen && tileAtOpen === firstAtOpen && newFirst && newFirst !== firstAtOpen) p.image = newFirst;
         if (goesWith.length) p.goesWith = goesWith.slice(); else delete p.goesWith;
+        if (extraPhotos.length) p.gallery = extraPhotos.slice(); else delete p.gallery;
         var missing = p.variants.filter(function (v) { return !v.image; });
         if (missing.length && !p.image) {
           okText = 'Saved. Note: ' + missing.length + ' option(s) still need a photo.';
@@ -2095,8 +2131,8 @@
 
     panel.appendChild(el('h3', { text: 'Photo gallery' }));
     panel.appendChild(el('p', { class: 'tab-intro', html:
-      'Room photography for the product pages. Upload a shot, tag it, and tick the products that appear in it — ' +
-      'it then shows in the picture strip on each of those product pages.' }));
+      'Room photography for the site. Every photo here appears on the <b>Inspiration</b> page. Tick the products that appear in a shot ' +
+      'and it also shows in the picture strip on each of those product pages.' }));
 
     var up = el('div', { style: 'border:1px solid var(--line);background:var(--paper);padding:18px 22px' });
     up.appendChild(lbl('Add photographs'));
@@ -2202,6 +2238,12 @@
         };
         setChosen();
         body.appendChild(chosen);
+        var onInsp = el('input', { type: 'checkbox' });
+        onInsp.checked = g.inspiration !== false;
+        onInsp.style.width = 'auto'; onInsp.style.margin = '0';
+        onInsp.addEventListener('change', function () { if (onInsp.checked) delete g.inspiration; else g.inspiration = false; });
+        body.appendChild(el('label', { style: 'display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:13px;margin:8px 0', title: 'Every gallery photo appears on the Inspiration page unless this is unticked. Press Save on this photo after changing it.' },
+          [onInsp, el('span', { text: 'Show on the Inspiration page' })]));
         // On a product page a room photograph is shown whole; this lets it be zoomed in instead.
         if ((g.products || []).length) body.appendChild(cropButton(g.file, 'gallery', function () { draw(); }));
 
@@ -2525,12 +2567,30 @@
   function renderSwatchRequests(panel) {
     panel.appendChild(el('h3', { text: 'Swatch requests' }));
     panel.appendChild(el('p', { class: 'tab-intro', text:
-      'Colour samples asked for on the Order a colour swatch page, newest first. Mark each one as sent once it is in the post.' }));
+      'Colour samples asked for on the Order a colour swatch page, newest first. Mark each one as sent once it is in the post — the date is kept, so this is your record of who has had what. Only follow up with people marked “happy to be contacted”.' }));
     var tools = el('div', { class: 'adm-row' });
     var showAll = false;
     var count = el('span', { class: 'lp-tally' });
     var toggle = el('button', { class: 'abtn abtn--ghost abtn--sm', type: 'button', text: 'Show sent as well' });
     tools.appendChild(count); tools.appendChild(toggle);
+    var exportSw = el('button', { class: 'abtn abtn--ghost abtn--sm', type: 'button', text: 'Export CSV', title: 'Download every request as a spreadsheet file.' });
+    tools.appendChild(exportSw);
+    exportSw.addEventListener('click', function () {
+      if (!rows.length) return toast('Nothing to export', 'err');
+      // typed by members of the public: a cell that starts like a formula is exported as text
+      var cell = function (v) { var t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+      var cols = ['created_at', 'status', 'sent_at', 'follow_up', 'name', 'company', 'email', 'phone', 'address1', 'address2', 'town', 'postcode', 'notes'];
+      var lines = [cols.concat(['colours']).map(cell).join(',')];
+      rows.forEach(function (r) {
+        var colours = (r.swatches || []).map(function (s) { return (s.name || '') + (s.code ? ' (' + s.code + ')' : '') + (s.range ? ' — ' + s.range : ''); }).join(' | ');
+        lines.push(cols.map(function (c) { return cell(c === 'follow_up' ? (r.follow_up ? 'yes' : 'no') : r[c]); }).concat([cell(colours)]).join(','));
+      });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+      a.download = 'armera-swatch-requests.csv';
+      a.click();
+      toast('Exported ' + rows.length + ' request(s)', 'ok');
+    });
     panel.appendChild(tools);
     var host = el('div', { class: 'guar-wrap' });
     panel.appendChild(host);
@@ -2555,9 +2615,13 @@
         var card = el('div', { class: 'guar-detail-inner', style: 'margin-bottom:14px;background:#faf9f6' });
         var head = el('p', {});
         head.appendChild(el('b', { text: r.name || '' }));
-        head.appendChild(el('span', { class: 'small', text: '  ·  ' + fmtDate(r.created_at) + (r.status === 'sent' ? '  ·  sent' : '') +
+        head.appendChild(el('span', { class: 'small', text: '  ·  asked ' + fmtDate(r.created_at) +
+          (r.status === 'sent' ? '  ·  sent' + (r.sent_at ? ' ' + fmtDate(r.sent_at) : '') : '') +
           (r.emailed ? '' : '  ·  not emailed to sales') }));
+        var consentLine = (el('p', { class: 'small', style: 'margin-top:6px;' + (r.follow_up ? '' : 'color:var(--muted)'),
+          text: r.follow_up ? '✓ Happy to be contacted about these samples' : 'Did not agree to be contacted afterwards — do not follow up' }));
         card.appendChild(head);
+        card.appendChild(consentLine);
         var ul = el('ul', { style: 'margin:10px 0 10px 18px' });
         (r.swatches || []).forEach(function (s) {
           ul.appendChild(el('li', { text: (s.name || '') + (s.code ? ' (' + s.code + ')' : '') + (s.range ? ' — ' + s.range : '') }));
@@ -2574,7 +2638,7 @@
             var next = r.status === 'sent' ? 'new' : 'sent';
             sb.from('swatch_requests').update({ status: next }).eq('id', r.id).then(function (res) {
               if (res.error) return toast('Could not update: ' + res.error.message, 'err');
-              r.status = next; draw();
+              r.status = next; r.sent_at = next === 'sent' ? new Date().toISOString() : null; draw();
             });
           } }));
         actions.appendChild(el('button', { class: 'abtn abtn--ghost abtn--sm', type: 'button', text: 'Copy address',

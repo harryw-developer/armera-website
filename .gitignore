@@ -17,3 +17,4 @@ backups/migration/tbl_*.json
 backups/migration/catalogue.sql
 cloudflare/site/public/
 .tools/admin-harness/site/
+.tools/__pycache__/
