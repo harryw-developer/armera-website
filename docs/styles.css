@@ -1162,3 +1162,9 @@ table.guar-products td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(-
 
 .sw-consent { flex-basis: 100%; display: flex; align-items: flex-start; gap: 10px; font-size: 14px; color: var(--ink-soft); cursor: pointer; }
 .sw-consent input { margin-top: 3px; width: 16px; height: 16px; flex: none; accent-color: var(--ink); }
+
+/* admin: where each order code in a note links */
+.codelinks { margin-top: 6px; }
+.codelink-row { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+.codelink-code { flex: none; min-width: 92px; font-size: 14px; letter-spacing: .04em; color: var(--ink); }
+.codelink-row select { flex: 1; min-width: 0; }

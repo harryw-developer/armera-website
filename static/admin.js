@@ -1254,6 +1254,80 @@
     box.appendChild(lbl('Note (optional)')); box.appendChild(note);
     box.appendChild(lbl('Footnote (optional)')); box.appendChild(footnote);
 
+    /* ---- order codes in the note that link to other products ---- */
+    box.appendChild(lbl('Links in the notes', 'An order code typed in the Note or Footnote (such as TH.310) becomes a link to that product on the website. The site picks the product automatically; here you can point a code at a different product, or turn its link off.'));
+    var codeLinks = Object.assign({}, p.codeLinks || {});
+    var linksWrap = el('div', { class: 'codelinks' });
+    box.appendChild(linksWrap);
+    var CODE_RE = /\b[A-Z]{2}\.\d{3}(?:\.[0-9A-Z]+)*\b/g;
+    // the same automatic choice the website makes
+    var autoTarget = function (code) {
+      var hits = [];
+      state.keys.forEach(function (k) {
+        var c = state.rows[k];
+        (c.ranges || []).forEach(function (rg) {
+          (rg.products || []).forEach(function (x) {
+            if (x === p) return;
+            var match = (x.variants || []).some(function (v) {
+              var parts = String(v.sku || '').toUpperCase().split('.');
+              for (var n = parts.length; n >= 2; n--) if (parts.slice(0, n).join('.') === code) return true;
+              return false;
+            });
+            if (match) hits.push({ key: c.slug + '/' + rg.slug + '/' + x.slug, slug: x.slug, rng: rg, cat: c });
+          });
+        });
+      });
+      if (!hits.length) return { none: true };
+      var slugs = {};
+      hits.forEach(function (h) { slugs[h.slug] = true; });
+      if (Object.keys(slugs).length > 1) return { ambiguous: true };
+      return hits.filter(function (h) { return h.rng === range; })[0] ||
+             hits.filter(function (h) { return h.cat === state.rows[state.catKey]; })[0] || hits[0];
+    };
+    var productNames = function () {
+      var m = {};
+      allProducts().forEach(function (x) { m[x.key] = x.range + ' — ' + x.name; });
+      return m;
+    };
+    var drawCodeLinks = function () {
+      linksWrap.innerHTML = '';
+      var found = [];
+      [note.value, footnote.value].join(' ').replace(CODE_RE, function (c) { if (found.indexOf(c) === -1) found.push(c); return c; });
+      // a choice for a code no longer in the text is dropped when saving
+      if (!found.length) {
+        linksWrap.appendChild(el('p', { class: 'hint', text: 'No order codes in the note or footnote. Type one (e.g. TH.310) and it will appear here.' }));
+        return;
+      }
+      var names = productNames();
+      var all = allProducts();
+      found.forEach(function (code) {
+        var row = el('div', { class: 'codelink-row' });
+        row.appendChild(el('span', { class: 'codelink-code', text: code }));
+        var sel = el('select', {});
+        var auto = autoTarget(code);
+        var autoText = auto.none ? 'Automatic — no product has this code, so no link'
+          : auto.ambiguous ? 'Automatic — several products share this code, so no link'
+          : 'Automatic — ' + (names[auto.key] || auto.key);
+        sel.appendChild(el('option', { value: '', text: autoText }));
+        sel.appendChild(el('option', { value: '__off', text: 'No link' }));
+        var group = el('optgroup', { label: 'Link to a different product' });
+        all.forEach(function (x) { group.appendChild(el('option', { value: x.key, text: x.range + ' — ' + x.name })); });
+        sel.appendChild(group);
+        var chosen = codeLinks[code];
+        sel.value = chosen === false ? '__off' : (chosen && names[chosen] ? chosen : '');
+        sel.addEventListener('change', function () {
+          if (sel.value === '') delete codeLinks[code];
+          else if (sel.value === '__off') codeLinks[code] = false;
+          else codeLinks[code] = sel.value;
+        });
+        row.appendChild(sel);
+        linksWrap.appendChild(row);
+      });
+    };
+    note.addEventListener('input', drawCodeLinks);
+    footnote.addEventListener('input', drawCodeLinks);
+    drawCodeLinks();
+
     /* variants (drawn first — the photo slots below follow the option rows) */
     box.appendChild(lbl('Options & pricing', 'One row per version of this product. Code is the order code (AT.620.600.11). Finish/option is what customers read (Chrome, Matt white). Colour code links to a colour swatch — leave blank for brassware finishes. RRP is the price in pounds, numbers only.'));
     var vWrap = el('div', {});
@@ -1610,6 +1684,10 @@
         if (dims.value.trim()) p.dims = dims.value.trim(); else delete p.dims;
         if (note.value.trim()) p.note = note.value.trim(); else delete p.note;
         if (footnote.value.trim()) p.footnote = footnote.value.trim(); else delete p.footnote;
+        // keep only choices for codes still in the text
+        var inText = (note.value + ' ' + footnote.value).match(/\b[A-Z]{2}\.\d{3}(?:\.[0-9A-Z]+)*\b/g) || [];
+        Object.keys(codeLinks).forEach(function (c) { if (inText.indexOf(c) === -1) delete codeLinks[c]; });
+        if (Object.keys(codeLinks).length) p.codeLinks = Object.assign({}, codeLinks); else delete p.codeLinks;
         p.variants = variants.filter(function (v) { return v.sku || v.finish; }).map(function (v) {
           var o = { sku: v.sku, finish: v.finish, price: Math.round(+v.price || 0) };
           if (v.code) o.code = v.code;

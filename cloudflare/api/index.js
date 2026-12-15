@@ -221,6 +221,13 @@ function categoryProblem(doc) {
       if (p.name.length > 300) return `The name “${p.name.slice(0, 40)}…” is too long.`;
       if (p.goesWith !== undefined && (!Array.isArray(p.goesWith) || p.goesWith.length > 24 ||
           p.goesWith.some(g => typeof g !== 'string' || g.length > 400))) return `The “Complete the look” list for “${p.name}” could not be read.`;
+      if (p.codeLinks !== undefined) {
+        const cl = p.codeLinks;
+        if (!cl || typeof cl !== 'object' || Array.isArray(cl) || Object.keys(cl).length > 40 ||
+            Object.entries(cl).some(([k, v]) => k.length > 40 || !(v === false || (typeof v === 'string' && v.length <= 400)))) {
+          return `The links in the notes of “${p.name}” could not be read.`;
+        }
+      }
       for (const f of ['image', 'drawing', 'dims', 'note', 'footnote']) {
         if (p[f] !== undefined && p[f] !== null && (typeof p[f] !== 'string' || p[f].length > 2000)) return `The ${f} of “${p.name}” is not text, or is too long.`;
       }

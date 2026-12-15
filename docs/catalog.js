@@ -149,12 +149,13 @@
   // against every option's order code, in full or by its leading parts; where
   // the same product sits in several ranges, the one in this range is used,
   // and a code that could mean two different products is left as plain text.
-  var CODES = null;
+  var CODES = null, BYKEY = {};
   function indexCodes(cats) {
-    CODES = {};
+    CODES = {}; BYKEY = {};
     cats.forEach(function (c) {
       c.ranges.forEach(function (rg) {
         rg.products.forEach(function (x) {
+          BYKEY[c.slug + '/' + rg.slug + '/' + x.slug] = { cat: c, rng: rg, p: x };
           var seen = {};
           x.variants.forEach(function (v) {
             var parts = String(v.sku || '').toUpperCase().split('.');
@@ -172,7 +173,17 @@
   function linkCodes(text, cat, range, self) {
     var safe = esc(text);
     if (!CODES) return safe;
+    var own = (self && self.codeLinks && typeof self.codeLinks === 'object') ? self.codeLinks : {};
+    var linkTo = function (pick, code) {
+      return '<a class="code-link" href="' + u('/products/' + pick.cat.slug + '/' + pick.rng.slug + '/' + pick.p.slug + '/') +
+        '" title="' + esc(pick.p.name) + '">' + code + '</a>';
+    };
     return safe.replace(/\b[A-Z]{2}\.\d{3}(?:\.[0-9A-Z]+)*\b/g, function (code) {
+      // a choice made in the admin for this product: a chosen page, or no link at all
+      if (Object.prototype.hasOwnProperty.call(own, code)) {
+        if (own[code] === false) return code;
+        if (BYKEY[own[code]]) return linkTo(BYKEY[own[code]], code);
+      }
       var hits = (CODES[code] || []).filter(function (h) { return h.p !== self; });
       if (!hits.length) return code;
       var slugs = {};
@@ -180,8 +191,7 @@
       if (Object.keys(slugs).length > 1) return code;            // ambiguous: say nothing rather than guess
       var pick = hits.filter(function (h) { return h.rng === range; })[0] ||
                  hits.filter(function (h) { return h.cat === cat; })[0] || hits[0];
-      return '<a class="code-link" href="' + u('/products/' + pick.cat.slug + '/' + pick.rng.slug + '/' + pick.p.slug + '/') +
-        '" title="' + esc(pick.p.name) + '">' + code + '</a>';
+      return linkTo(pick, code);
     });
   }
 
