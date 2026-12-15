@@ -45,7 +45,8 @@ grep -o '<loc>[^<]*</loc>' cloudflare/site/public/sitemap.xml | sed 's#<loc>http
   # one that fails is given three more tries, twenty seconds apart.
   code=000
   for try in 1 2 3 4; do
-    code=$(curl -s -o /dev/null --max-time 20 -w '%{http_code}' -A 'Mozilla/5.0 armera-page-check' "$LIVE$path")
+    # a slow answer counts as a failed try, not a reason to stop the whole check
+    code=$(curl -s -o /dev/null --max-time 20 -w '%{http_code}' -A 'Mozilla/5.0 armera-page-check' "$LIVE$path" || true)
     [ "$code" = "200" ] && break
     [ "$try" = 4 ] || sleep 20
   done
