@@ -20,3 +20,4 @@ cloudflare/site/public/
 .tools/__pycache__/
 .tools/admin-guide/shots/
 .tools/admin-guide/guide.html
+.tools/admin-guide/footnotes-sheet.html
