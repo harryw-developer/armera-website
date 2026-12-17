@@ -895,7 +895,7 @@ ${crumbs([{ label: 'Home', href: '/' }, { label: 'Support' }])}
       <div class="info-card">
         <span class="eyebrow">Videos</span>
         <h3>How-to videos</h3>
-        <p>Short films covering valve calibration, temperature and flow adjustments, and everyday maintenance.</p>
+        <p>A series of short videos to help you resolve any issues with your products.</p>
         <a class="link" href="/support/how-to-videos/">Watch the videos</a>
       </div>
       <div class="info-card">
@@ -967,7 +967,7 @@ ${crumbs([{ label: 'Home', href: '/' }, { label: 'Support', href: '/support/' },
   <div class="container">
     <span class="eyebrow">Videos</span>
     <h1 style="margin:14px 0 18px">How-to videos</h1>
-    <p class="lede" style="max-width:56ch">Short films covering valve calibration, temperature and flow adjustments, and everyday maintenance. Each video opens on YouTube.</p>
+    <p class="lede" style="max-width:56ch">A series of short videos to help you resolve any issues with your products.</p>
   </div>
 </section>
 <section class="pad--tight">
